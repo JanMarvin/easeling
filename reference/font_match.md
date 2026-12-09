@@ -1,7 +1,7 @@
 # Which font is actually measured for a typeface
 
 The machine writing a drawing need not have the font the drawing will be
-opened with. \`systemfonts\` substitutes without saying so, and the plot
+opened with. `systemfonts` substitutes without saying so, and the plot
 is then laid out with one font's widths while the drawing asks the
 spreadsheet application for another. Often that costs nothing, because
 some substitutes exist to match: Carlito for Calibri, Liberation Sans
@@ -24,8 +24,8 @@ font_match(fontname)
 
 ## Value
 
-A list with \`requested\`, \`matched\` and \`substituted\`, or \`NULL\`
-when \`systemfonts\` is not installed.
+A list with `requested`, `matched` and `substituted`, or `NULL` when
+`systemfonts` is not installed.
 
 ## Examples
 
