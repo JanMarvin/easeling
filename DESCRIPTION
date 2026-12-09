@@ -1,7 +1,7 @@
 Package: easeling
 Type: Package
 Title: Minimal 'DrawingML' Graphics Device for 'openxlsx2'
-Version: 0.4.0
+Version: 0.5.0
 Authors@R: c(
   person("Jan Marvin", "Garbuszus", email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
   )
@@ -23,9 +23,10 @@ Imports:
   graphics,
   grid,
   utils
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
+Roxygen: list(markdown = TRUE)
 Suggests: 
-  encharter,
+  encharter (>= 0.12),
   jpeg,
   openxlsx2,
   png,

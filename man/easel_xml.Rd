@@ -9,18 +9,18 @@ easel_xml(code, ...)
 \arguments{
 \item{code}{Plotting code; a braced block for multiple statements.
 Remember that ggplot2/tmap/lattice objects only draw when printed,
-so wrap them in `print()`.}
+so wrap them in \code{print()}.}
 
-\item{...}{Passed to [easel_dev()] (everything except `file`).}
+\item{...}{Passed to \code{\link[=easel_dev]{easel_dev()}} (everything except \code{file}).}
 }
 \value{
 The DrawingML as a length-one character vector, ready for
-  `openxlsx2::wb_add_drawing(xml = )`.
+\code{openxlsx2::wb_add_drawing(xml = )}.
 }
 \description{
-Evaluates `code` on an in-memory easeling device and returns the
+Evaluates \code{code} on an in-memory easeling device and returns the
 resulting drawing as a single character string - no file is involved.
-The device is opened before and closed after `code`, also on error.
+The device is opened before and closed after \code{code}, also on error.
 }
 \examples{
 xml <- easel_xml(plot(1:10), width = 4, height = 3)

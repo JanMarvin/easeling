@@ -36,6 +36,10 @@ static void mb_reserve(membuf *b, size_t extra) {
   b->cap = cap;
 }
 
+/* lets gcc and clang check every call's arguments against its format */
+#if defined(__GNUC__)
+__attribute__((format(printf, 2, 3)))
+#endif
 static void mb_printf(membuf *b, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
@@ -255,7 +259,7 @@ static void fill_props_gc(xdrDesc *d, const pGEcontext gc,
       mb_printf(&d->out, "<a:lin ang=\"%d\" scaled=\"0\"/></a:gradFill>", ang_60000);
       return;
     } else if (type == R_GE_radialGradientPattern) {
-      /* place the focus at R's start-circle centre, as a fraction of the
+      /* place the focus at R's start-circle center, as a fraction of the
        shape box; the end radius cannot be expressed - OOXML radial
        gradients always run to the shape edges */
       double w = bx1 - bx0, h = by1 - by0;
@@ -319,7 +323,8 @@ static void emit_dash(membuf *out, int lty, double lwd) {
   mb_printf(out, "</a:custDash>");
 }
 
-static void line_props(xdrDesc *d, int col, double lwd, int lty, int lend, int ljoin, double lmitre) {
+static void line_props(xdrDesc *d, int col, double lwd, int lty,
+                       R_GE_lineend lend, R_GE_linejoin ljoin, double lmitre) {
   if (col == NA_INTEGER || R_TRANSPARENT(col) || lty == LTY_BLANK) {
     mb_printf(&d->out, "<a:ln><a:noFill/></a:ln>");
     return;
@@ -513,7 +518,7 @@ static void capture_ring(xdrDesc *d, const double *x, const double *y, int n) {
 }
 
 /* Sutherland-Hodgman against one directed ring edge; inside is where
- cross(edge, q - p) <= 0 (rings are normalised to negative signed area). */
+ cross(edge, q - p) <= 0 (rings are normalized to negative signed area). */
 static int sh_clip_ring_edge(const double *ix, const double *iy, int n,
                              double px, double py, double ex, double ey,
                              double *ox, double *oy) {
@@ -555,7 +560,7 @@ static int clip_polygon_ring(const double *x, const double *y, int n,
   return m;
 }
 
-/* ---- Greiner-Hormann: subject ∩ clip for arbitrary simple polygons ----
+/* ---- Greiner-Hormann: intersection of subject and clip for arbitrary simple polygons ----
  Used when the captured clip/mask ring is non-convex. Degeneracies
  (subject vertices or edges exactly on clip edges) are broken by a tiny
  shear of the subject (~1e-9 pt at plot scale, far below EMU resolution),
@@ -682,7 +687,7 @@ static int gh_clip(const double *sx, const double *sy, int sn,
   }
 
   int npool = sn + cn + 2 * ni;
-  gh_node *pool = (gh_node *) R_alloc((size_t) npool, sizeof(gh_node));
+  gh_node *pool = (gh_node *) (void *) R_alloc((size_t) npool, sizeof(gh_node));
   int used = 0;
   gh_node *S = gh_make_list(sx, sy, sn, pool, &used, SHEAR);
   gh_node *C = gh_make_list(cx, cy, cn, pool, &used, 0.0);
@@ -811,9 +816,15 @@ static int clip_segment_ring_any(const double *rx, const double *ry, int rn,
     if (t1 - t0 < 1e-12) continue;
     double mt = (t0 + t1) / 2.0;
     if (point_in_ring(ax + mt * dx, ay + mt * dy, rx, ry, rn)) {
-      ts[2 * k] = t0;
-      ts[2 * k + 1] = t1;
-      k++;
+      /* a segment through a reflex vertex is inside on both sides of it:
+       one interval, not two that touch */
+      if (k > 0 && t0 - ts[2 * k - 1] < 1e-12) {
+        ts[2 * k - 1] = t1;
+      } else {
+        ts[2 * k] = t0;
+        ts[2 * k + 1] = t1;
+        k++;
+      }
     }
   }
   return k;
@@ -857,10 +868,10 @@ static int clip_ring_dispatch(const double *x, const double *y, int n,
                               int max_pts) {
   if (convex) {
     int cap = 2 * (n + rn) + 8;
-    double *b1x = (double *) R_alloc((size_t) cap, sizeof(double));
-    double *b1y = (double *) R_alloc((size_t) cap, sizeof(double));
-    double *b2x = (double *) R_alloc((size_t) cap, sizeof(double));
-    double *b2y = (double *) R_alloc((size_t) cap, sizeof(double));
+    double *b1x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+    double *b1y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+    double *b2x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+    double *b2y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
     double *ox, *oy;
     int m = clip_polygon_ring(x, y, n, rx, ry, rn, b1x, b1y, b2x, b2y, &ox, &oy);
     if (m < 3 || m > max_pts) return 0;
@@ -881,18 +892,18 @@ static int dev_clip_polygon_multi(const xdrDesc *d, const double *x,
   double cy0 = fmin(d->clip_y0, d->clip_y1), cy1 = fmax(d->clip_y0, d->clip_y1);
   int rings = (d->clip_shaped ? d->ring_n : 0) + (d->mask_shaped ? d->mask_n : 0);
   int max_pts = 4 * (n + rings + 16);
-  double *ax = (double *) R_alloc((size_t) max_pts, sizeof(double));
-  double *ay = (double *) R_alloc((size_t) max_pts, sizeof(double));
-  double *bx2 = (double *) R_alloc((size_t) max_pts, sizeof(double));
-  double *by2 = (double *) R_alloc((size_t) max_pts, sizeof(double));
-  int *an = (int *) R_alloc((size_t) max_pts, sizeof(int));
-  int *bn = (int *) R_alloc((size_t) max_pts, sizeof(int));
+  double *ax = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
+  double *ay = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
+  double *bx2 = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
+  double *by2 = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
+  int *an = (int *) (void *) R_alloc((size_t) max_pts, sizeof(int));
+  int *bn = (int *) (void *) R_alloc((size_t) max_pts, sizeof(int));
 
   int cap = 2 * (n + 4) + 8;
-  double *b1x = (double *) R_alloc((size_t) cap, sizeof(double));
-  double *b1y = (double *) R_alloc((size_t) cap, sizeof(double));
-  double *b2x = (double *) R_alloc((size_t) cap, sizeof(double));
-  double *b2y = (double *) R_alloc((size_t) cap, sizeof(double));
+  double *b1x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+  double *b1y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+  double *b2x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
+  double *b2y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
   double *ox, *oy;
   int m = clip_polygon_sh(x, y, n, cx0, cy0, cx1, cy1, b1x, b1y, b2x, b2y, &ox, &oy);
   if (m < 3) return 0;
@@ -970,8 +981,8 @@ static void emit_clipped_polyline(xdrDesc *d, const double *x, const double *y,
   if (gc->col == NA_INTEGER || R_TRANSPARENT(gc->col) || gc->lty == LTY_BLANK)
     return;
 
-  double *rx = (double *) R_alloc((size_t) n, sizeof(double));
-  double *ry = (double *) R_alloc((size_t) n, sizeof(double));
+  double *rx = (double *) (void *) R_alloc((size_t) n, sizeof(double));
+  double *ry = (double *) (void *) R_alloc((size_t) n, sizeof(double));
   int m = 0;
   const double eps = 1e-9;
 
@@ -1047,7 +1058,9 @@ static void emit_clipped_polyline(xdrDesc *d, const double *x, const double *y,
       double say = ay + ts[2 * sgi] * (by - ay);
       double sbx = ax + ts[2 * sgi + 1] * (bx - ax);
       double sby = ay + ts[2 * sgi + 1] * (by - ay);
-      if (m > 0 && fabs(rx[m - 1] - sax) < eps && fabs(ry[m - 1] - say) < eps) {
+      /* only the first piece of a segment continues the run, so a run gains
+       at most one point per segment and fits the n points of rx/ry */
+      if (sgi == 0 && m > 0 && fabs(rx[m - 1] - sax) < eps && fabs(ry[m - 1] - say) < eps) {
         rx[m] = sbx;
         ry[m] = sby;
         m++;
@@ -1109,8 +1122,8 @@ static void emit_clipped_ring(xdrDesc *d, const double *x, const double *y,
   }
 
   if (cut && has_border) {
-    double *rx = (double *) R_alloc((size_t) n + 1, sizeof(double));
-    double *ry = (double *) R_alloc((size_t) n + 1, sizeof(double));
+    double *rx = (double *) (void *) R_alloc((size_t) n + 1, sizeof(double));
+    double *ry = (double *) (void *) R_alloc((size_t) n + 1, sizeof(double));
     for (int i = 0; i < n; i++) { rx[i] = x[i]; ry[i] = y[i]; }
     rx[n] = x[0]; ry[n] = y[0];
     emit_clipped_polyline(d, rx, ry, n + 1, gc);
@@ -1177,7 +1190,7 @@ static void Xdr_Raster(unsigned int *raster, int w, int h,
   double cell_h = (bot - top) / (double) h;
   double sin_r = 0.0, cos_r = 1.0;
   if (rotated) {
-    /* rot is degrees anticlockwise on screen about (x, y); device y runs
+    /* rot is degrees counterclockwise on screen about (x, y); device y runs
      down, hence the sign flip on the y term below */
     double t = rot * M_PI / 180.0;
     sin_r = sin(t);
@@ -1197,10 +1210,10 @@ static void Xdr_Raster(unsigned int *raster, int w, int h,
         double ry0 = top + j * cell_h;
         double ry1 = top + (j + 1) * cell_h;
         /* Opaque cells bleed half a cell right/down (renderers antialias
-         the seams between adjacent rects otherwise); the neighbouring
+         the seams between adjacent rects otherwise); the neighboring
          cells are drawn later and paint over the overlap. Translucent
          cells can't overlap or the seams would double up, and neither
-         can a cell whose neighbour is transparent - nothing is drawn
+         can a cell whose neighbor is transparent - nothing is drawn
          there afterwards to paint the bleed out again. */
         if (R_ALPHA((int) col) == 255) {
           size_t at = (size_t) j * (size_t) w + (size_t) i;
@@ -1397,10 +1410,10 @@ static double Xdr_StrWidth(const char *str, const pGEcontext gc, pDevDesc dd) {
 }
 
 /* Approximate per-character ink extents for a Calibri-like sans font, in
- em. R centres and stacks text using these (GEText vertical justification
+ em. R centers and stacks text using these (GEText vertical justification
  takes the max ascent/descent over the string's characters), so a flat
  0.75/0.25 for every character put descender-less strings ~0.07em off
- centre. Rendering position itself only depends on the baseline. */
+ center. Rendering position itself only depends on the baseline. */
 static void char_vmetrics(int c, double *asc, double *desc) {
   *asc = 0.75; *desc = 0.21;              /* generous default (non-ASCII) */
   if (c < 32 || c > 126) return;
@@ -1596,8 +1609,8 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
 
   /* Renderers fill custGeom with the nonzero rule and there is no evenodd
    switch. For R's evenodd we emulate the common nested-ring case by
-   normalising each ring's orientation to its nesting parity (even depth
-   anticlockwise, odd clockwise), which makes nonzero cut the holes.
+   normalizing each ring's orientation to its nesting parity (even depth
+   counterclockwise, odd clockwise), which makes nonzero cut the holes.
    Self-intersecting evenodd exotica beyond ring nesting stay nonzero. */
   if (!winding && npoly > 1) {
     int idx_k = 0;
@@ -1626,12 +1639,12 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
   /* Clip each ring and collect surviving vertices to compute the global bbox. */
   int max_ring = 0;
   for (int k = 0; k < npoly; k++) if (nper[k] > max_ring) max_ring = nper[k];
-  int cap = 2 * (max_ring + 4 + (d->clip_shaped ? d->ring_n : 0)) + 8;
 
-  /* clipped ring storage: at most cap vertices per ring, npoly rings */
-  double *crx = (double *) R_alloc((size_t)(cap * npoly), sizeof(double));
-  double *cry = (double *) R_alloc((size_t)(cap * npoly), sizeof(double));
-  int    *crn = (int *)    R_alloc((size_t) npoly, sizeof(int));
+  /* first clipped piece of each ring, kept where the clipper wrote it: a
+   clip or mask ring can leave more vertices than the input ring had */
+  double **crx = (double **) (void *) R_alloc((size_t) npoly, sizeof(double *));
+  double **cry = (double **) (void *) R_alloc((size_t) npoly, sizeof(double *));
+  int    *crn = (int *)    (void *) R_alloc((size_t) npoly, sizeof(int));
 
   int idx = 0, any = 0, cut = 0;
   double gx0 = R_PosInf, gy0 = R_PosInf, gx1 = R_NegInf, gy1 = R_NegInf;
@@ -1652,12 +1665,12 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
       }
     }
     crn[k] = m;
+    crx[k] = (m >= 1) ? ox : NULL;
+    cry[k] = (m >= 1) ? oy : NULL;
     if (m != nper[k]) cut = 1;
     if (m >= 2) {
       for (int i = 0; i < m; i++) {
         if (!cut && (ox[i] != x[idx + i] || oy[i] != y[idx + i])) cut = 1;
-        crx[k * cap + i] = ox[i];
-        cry[k * cap + i] = oy[i];
         if (ox[i] < gx0) gx0 = ox[i];
         if (ox[i] > gx1) gx1 = ox[i];
         if (oy[i] < gy0) gy0 = oy[i];
@@ -1694,8 +1707,8 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
     int m = crn[k];
     if (m < 2) continue;
     for (int i = 0; i < m; i++) {
-      double px = crx[k * cap + i] * PT_TO_EMU - x_min;
-      double py = cry[k * cap + i] * PT_TO_EMU - y_min;
+      double px = crx[k][i] * PT_TO_EMU - x_min;
+      double py = cry[k][i] * PT_TO_EMU - y_min;
       mb_printf(&d->out, "<a:%s><a:pt x=\"%.0f\" y=\"%.0f\"/></a:%s>",
               i == 0 ? "moveTo" : "lnTo", px, py,
               i == 0 ? "moveTo" : "lnTo");
@@ -1711,8 +1724,8 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
   mb_printf(&d->out, "</xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p/></xdr:txBody></xdr:sp>\n");
 
   if (has_border && cut) {
-    double *rx = (double *) R_alloc((size_t) max_ring + 1, sizeof(double));
-    double *ry = (double *) R_alloc((size_t) max_ring + 1, sizeof(double));
+    double *rx = (double *) (void *) R_alloc((size_t) max_ring + 1, sizeof(double));
+    double *ry = (double *) (void *) R_alloc((size_t) max_ring + 1, sizeof(double));
     idx = 0;
     for (int k = 0; k < npoly; k++) {
       int nk = nper[k];
@@ -1785,14 +1798,14 @@ static void text_flush(pDevDesc dd) {
   double w = last->x + last->w - first->x;
   double h = fs * 1.2 + 2.0 * rise;   /* grown symmetrically: the base
                                        baseline stays put */
-  /* Text is centred in its box (anchor="ctr"), so the box centre must sit
-   at the visual centre of the line: baseline - (ascent - descent)/2.
+  /* Text is centered in its box (anchor="ctr"), so the box center must sit
+   at the visual center of the line: baseline - (ascent - descent)/2.
    With the device metrics (0.75/0.25 em) that is 0.25em above the
-   baseline. Centre-anchoring is robust across renderers - Excel and
+   baseline. Center-anchoring is robust across renderers - Excel and
    LibreOffice disagree on how much descent/line-gap hangs below a
    bottom-anchored line, which made anchor="b" text sit visibly high in
-   Excel, but a centred line splits those conventions symmetrically. */
-  double base_off = d->text_voff * fs; /* baseline below box centre */
+   Excel, but a centered line splits those conventions symmetrically. */
+  double base_off = d->text_voff * fs; /* baseline below box center */
 
   double bx0, by0, bx1, by1;
   if (fabs(rot) > 1e-4) {
@@ -1816,7 +1829,7 @@ static void text_flush(pDevDesc dd) {
     /* Shrink the box horizontally where algn pins the ink to an edge
      anyway (wrap is off, so the text still renders in full). Boxes
      hanging outside the canvas otherwise stick out of the group's frame
-     in Excel. Vertical shrinking would move centre-anchored ink, so the
+     in Excel. Vertical shrinking would move center-anchored ink, so the
      box may overhang the canvas top by up to 0.1em - acceptable. */
     if (hadj < 0.25) {          /* algn "l": right edge is free */
       if (bx1 > dd->right && bx0 < dd->right) bx1 = dd->right;
@@ -1916,10 +1929,10 @@ static void Xdr_TextImpl(double x, double y, const char *str, double rot,
 
   size_t buflen = strlen(str) * 6 + (size_t) gap + 1;
   char *t = (char *) malloc(buflen);
-  if (t == NULL) {
+  if (t == NULL) {                       /* # nocov start */
     text_flush(dd);
     Rf_error("easeling: out of memory buffering text");
-  }
+  }                                      /* # nocov end */
   for (int i = 0; i < gap; i++) t[i] = ' ';
   esc_xml(str, t + gap, buflen - (size_t) gap);
 
@@ -1949,7 +1962,7 @@ static void Xdr_ReleasePattern(SEXP ref, pDevDesc dd) {
 }
 
 /* Run the capture (replaying `fn` through the draw callbacks) and, on
- success, leave a normalised convex ring in ring_x/ring_y with its bbox in
+ success, leave a normalized convex ring in ring_x/ring_y with its bbox in
  cap_b*. Returns 1 on success, 0 when nothing usable was captured. */
 static int capture_region(xdrDesc *d, SEXP fn, int kind, int luminance) {
   d->capturing = 1;
@@ -2185,8 +2198,10 @@ SEXP easeling_(SEXP path_, SEXP width_, SEXP height_, SEXP pointsize_,
   const char *fontname = Rf_translateCharUTF8(STRING_ELT(fontname_, 0));
   Rboolean underline = (Rboolean) LOGICAL(underline_)[0];
   Rboolean strikeout = (Rboolean) LOGICAL(strikeout_)[0];
-  const char *bg = CHAR(STRING_ELT(bg_, 0));
   const char *symbolfamily = Rf_translateCharUTF8(STRING_ELT(symbolfamily_, 0));
+  /* an invalid color errors here, before a file is created or anything
+   is allocated or preserved */
+  int startfill = (int) R_GE_str2col(CHAR(STRING_ELT(bg_, 0)));
 
   R_GE_checkVersionOrDie(R_GE_version);
   R_CheckDeviceAvailable();
@@ -2202,11 +2217,13 @@ SEXP easeling_(SEXP path_, SEXP width_, SEXP height_, SEXP pointsize_,
     FILE *fp = fopen(path, "w");
     if (fp == NULL) { free(xd); free(dd); Rf_error("cannot open '%s'", path); }
     fclose(fp);
-    xd->path = strdup(path);
+    size_t path_len = strlen(path) + 1;
+    xd->path = (char *) malloc(path_len);
     if (xd->path == NULL) {              /* # nocov start */
       free(xd); free(dd);
       Rf_error("could not allocate device");
     }                                    /* # nocov end */
+    memcpy(xd->path, path, path_len);
   } else {
     xd->result_env = result_env_;
     R_PreserveObject(xd->result_env);
@@ -2277,7 +2294,7 @@ SEXP easeling_(SEXP path_, SEXP width_, SEXP height_, SEXP pointsize_,
   dd->canChangeGamma = FALSE;
   dd->startps = ps;
   dd->startcol = (int) R_RGB(0, 0, 0);
-  dd->startfill = (int) R_GE_str2col(bg);
+  dd->startfill = startfill;
   dd->startlty = 0;
   dd->startfont = 1;
   dd->startgamma = 1;
@@ -2328,7 +2345,7 @@ SEXP easeling_(SEXP path_, SEXP width_, SEXP height_, SEXP pointsize_,
   dd->deviceVersion = R_GE_glyphs;
 #elif R_GE_version >= 13
   /* deviceVersion and deviceClip only exist from R 4.1 (GE 13); older
-   engines assume version-12 behaviour and engine-side clipping checks */
+   engines assume version-12 behavior and engine-side clipping checks */
   dd->deviceVersion = R_GE_definitions;
 #endif
 #if R_GE_version >= 13

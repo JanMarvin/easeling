@@ -10,12 +10,12 @@ font_match(fontname)
 \item{fontname}{Typeface the drawing will name.}
 }
 \value{
-A list with `requested`, `matched` and `substituted`, or `NULL`
-  when `systemfonts` is not installed.
+A list with \code{requested}, \code{matched} and \code{substituted}, or \code{NULL}
+when \code{systemfonts} is not installed.
 }
 \description{
 The machine writing a drawing need not have the font the drawing will be
-opened with. `systemfonts` substitutes without saying so, and the plot is
+opened with. \code{systemfonts} substitutes without saying so, and the plot is
 then laid out with one font's widths while the drawing asks the
 spreadsheet application for another. Often that costs nothing, because
 some substitutes exist to match: Carlito for Calibri, Liberation Sans for

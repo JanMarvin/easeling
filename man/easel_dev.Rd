@@ -24,83 +24,83 @@ easel_dev(
 }
 \arguments{
 \item{file}{Path of the XML file to write. Defaults to a temp file.
-For a plain string instead of a file, see [easel_xml()].}
+For a plain string instead of a file, see \code{\link[=easel_xml]{easel_xml()}}.}
 
-\item{width, height}{Device size, in `units`.}
+\item{width, height}{Device size, in \code{units}.}
 
-\item{units}{Unit for `width` and `height`: `"in"` (default), `"cm"`,
-`"mm"` or `"px"`. Pixels are 96 per inch, the value spreadsheet
-applications use. Ignored when `dims` is given, since a cell region
+\item{units}{Unit for \code{width} and \code{height}: \code{"in"} (default), \code{"cm"},
+\code{"mm"} or \code{"px"}. Pixels are 96 per inch, the value spreadsheet
+applications use. Ignored when \code{dims} is given, since a cell region
 already fixes the size.}
 
 \item{pointsize}{Default font pointsize.}
 
-\item{fontname}{Default font typeface (matches `openxlsx2::wb_add_font()`'s
-`name` argument), e.g. `"Calibri"`, `"Arial"`. Used whenever R itself
-doesn't request a specific family — i.e. whenever a plot's own
-`family`/`fontfamily` is unset or is one of R's generic aliases
-(`"sans"`, `"serif"`, `"mono"`, `"symbol"`, or `""`). If a plot sets an
-actual font name (e.g. `par(family = "Georgia")` or
-`theme_minimal(base_family = "Georgia")`), that takes priority over
+\item{fontname}{Default font typeface (matches \code{openxlsx2::wb_add_font()}'s
+\code{name} argument), e.g. \code{"Calibri"}, \code{"Arial"}. Used whenever R itself
+doesn't request a specific family - i.e. whenever a plot's own
+\code{family}/\code{fontfamily} is unset or is one of R's generic aliases
+(\code{"sans"}, \code{"serif"}, \code{"mono"}, \code{"symbol"}, or \code{""}). If a plot sets an
+actual font name (e.g. \code{par(family = "Georgia")} or
+\code{theme_minimal(base_family = "Georgia")}), that takes priority over
 this default.}
 
-\item{bg}{Background colour drawn behind the plot. The default, `NA`,
+\item{bg}{Background color drawn behind the plot. The default, \code{NA},
 leaves the drawing transparent so the sheet shows through.}
 
 \item{symbolfamily}{Typeface asked for on plotmath symbols. The glyphs
 are written as Unicode either way, so this only matters when
-`fontname` lacks them: `"Cambria Math"` is the usual choice on
-Windows. Empty (the default) keeps symbols in `fontname`.}
+\code{fontname} lacks them: \code{"Cambria Math"} is the usual choice on
+Windows. Empty (the default) keeps symbols in \code{fontname}.}
 
 \item{underline, strikeout}{Apply underline/strikeout to all text on this
-device. Unlike `fontname`, these have no per-call R equivalent (base
+device. Unlike \code{fontname}, these have no per-call R equivalent (base
 graphics has no underline/strikeout concept), so they're a device-wide
 setting.}
 
-\item{dims}{Optionally, a cell range such as `"A1:G15"`. If given,
-`width` and `height` are ignored and computed from the region via
-[easel_size()], so the plot fills that region exactly when later
-anchored to the same `dims`.}
+\item{dims}{Optionally, a cell range such as \code{"A1:G15"}. If given,
+\code{width} and \code{height} are ignored and computed from the region via
+\code{\link[=easel_size]{easel_size()}}, so the plot fills that region exactly when later
+anchored to the same \code{dims}.}
 
-\item{wb, sheet}{Passed to [easel_size()] when `dims` is given: the
-`openxlsx2` workbook (and sheet) to read actual column widths and row
-heights from.}
+\item{wb, sheet}{Passed to \code{\link[=easel_size]{easel_size()}} when \code{dims} is given: the
+\code{openxlsx2} workbook (and sheet, by name or index) to read actual column
+widths and row heights from.}
 
 \item{text_voff}{Vertical text calibration in em: text boxes are
-centre-anchored, and the baseline is placed `text_voff` em below the
-box centre. The default `0.35` was calibrated against Excel's line layout for
+center-anchored, and the baseline is placed \code{text_voff} em below the
+box center. The default \code{0.35} was calibrated against Excel's line layout for
 Calibri; LibreOffice's optimum is around 0.24, so text there sits
 ~0.1 em low. Increase to shift rendered text up,
 decrease to shift it down, if your spreadsheet application's line
 layout places it visibly off; see
-`system.file("examples", "calibrate_text.R", package = "easeling")`.}
+\code{system.file("examples", "calibrate_text.R", package = "easeling")}.}
 
 \item{metrics}{Font metrics used for text layout (string widths,
-  vertical centring, margins). `NULL` (default): use real metrics for
-  `fontname` via the `systemfonts` package when it is installed,
-  otherwise the built-in Calibri-like table. `FALSE`: always use the
-  built-in table. Or a list with numeric components `widths`,
-  `ascents`, `descents`, each of length 95 giving em fractions for the
-  ASCII characters 32..126. Metrics only affect what R computes -
-  rendering is always done by the spreadsheet application with the real
-  font - but better metrics mean legend boxes, margins, and centring
-  are sized for the text that will actually appear.
+vertical centering, margins). \code{NULL} (default): use real metrics for
+\code{fontname} via the \code{systemfonts} package when it is installed,
+otherwise the built-in Calibri-like table. \code{FALSE}: always use the
+built-in table. Or a list with numeric components \code{widths},
+\code{ascents}, \code{descents}, each of length 95 giving em fractions for the
+ASCII characters 32..126. Metrics only affect what R computes -
+rendering is always done by the spreadsheet application with the real
+font - but better metrics mean legend boxes, margins, and centering
+are sized for the text that will actually appear.
 
-  The machine writing the file need not have the font it will be opened
-  with, and `systemfonts` substitutes without saying so; [font_match()]
-  reports which font was measured. To get real metrics for a font this
-  machine lacks, install a replacement built to match it (Carlito for
-  Calibri, Liberation Sans for Arial, Liberation Serif for Times New
-  Roman), point `systemfonts` at the actual file with
-  `systemfonts::register_font("Calibri", plain = "calibri.ttf")` before
-  opening the device, or pass the numbers in `metrics` yourself.}
+The machine writing the file need not have the font it will be opened
+with, and \code{systemfonts} substitutes without saying so; \code{\link[=font_match]{font_match()}}
+reports which font was measured. To get real metrics for a font this
+machine lacks, install a replacement built to match it (Carlito for
+Calibri, Liberation Sans for Arial, Liberation Serif for Times New
+Roman), point \code{systemfonts} at the actual file with
+\code{systemfonts::register_font("Calibri", plain = "calibri.ttf")} before
+opening the device, or pass the numbers in \code{metrics} yourself.}
 }
 \value{
 The output file path, invisibly.
 }
 \description{
-Draws directly to a standalone DrawingML XML file containing `xdr:sp`
-shapes, suitable for `openxlsx2::wb_add_drawing(xml = file)`. No
+Draws directly to a standalone DrawingML XML file containing \code{xdr:sp}
+shapes, suitable for \code{openxlsx2::wb_add_drawing(xml = file)}. No
 dependency on Cairo, FreeType, fontconfig, or xml2.
 }
 \examples{

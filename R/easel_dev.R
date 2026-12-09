@@ -9,7 +9,7 @@
 #'   `"mm"` or `"px"`. Pixels are 96 per inch, the value spreadsheet
 #'   applications use. Ignored when `dims` is given, since a cell region
 #'   already fixes the size.
-#' @param bg Background colour drawn behind the plot. The default, `NA`,
+#' @param bg Background color drawn behind the plot. The default, `NA`,
 #'   leaves the drawing transparent so the sheet shows through.
 #' @param symbolfamily Typeface asked for on plotmath symbols. The glyphs
 #'   are written as Unicode either way, so this only matters when
@@ -18,7 +18,7 @@
 #' @param pointsize Default font pointsize.
 #' @param fontname Default font typeface (matches `openxlsx2::wb_add_font()`'s
 #'   `name` argument), e.g. `"Calibri"`, `"Arial"`. Used whenever R itself
-#'   doesn't request a specific family — i.e. whenever a plot's own
+#'   doesn't request a specific family - i.e. whenever a plot's own
 #'   `family`/`fontfamily` is unset or is one of R's generic aliases
 #'   (`"sans"`, `"serif"`, `"mono"`, `"symbol"`, or `""`). If a plot sets an
 #'   actual font name (e.g. `par(family = "Georgia")` or
@@ -31,17 +31,17 @@
 #'   [easel_size()], so the plot fills that region exactly when later
 #'   anchored to the same `dims`.
 #' @param wb,sheet Passed to [easel_size()] when `dims` is given: the
-#'   `openxlsx2` workbook (and sheet) to read actual column widths and row
-#'   heights from.
+#'   `openxlsx2` workbook (and sheet, by name or index) to read actual column
+#'   widths and row heights from.
 #' @param metrics Font metrics used for text layout (string widths,
-#'   vertical centring, margins). `NULL` (default): use real metrics for
+#'   vertical centering, margins). `NULL` (default): use real metrics for
 #'   `fontname` via the `systemfonts` package when it is installed,
 #'   otherwise the built-in Calibri-like table. `FALSE`: always use the
 #'   built-in table. Or a list with numeric components `widths`,
 #'   `ascents`, `descents`, each of length 95 giving em fractions for the
 #'   ASCII characters 32..126. Metrics only affect what R computes -
 #'   rendering is always done by the spreadsheet application with the real
-#'   font - but better metrics mean legend boxes, margins, and centring
+#'   font - but better metrics mean legend boxes, margins, and centering
 #'   are sized for the text that will actually appear.
 #'
 #'   The machine writing the file need not have the font it will be opened
@@ -53,8 +53,8 @@
 #'   `systemfonts::register_font("Calibri", plain = "calibri.ttf")` before
 #'   opening the device, or pass the numbers in `metrics` yourself.
 #' @param text_voff Vertical text calibration in em: text boxes are
-#'   centre-anchored, and the baseline is placed `text_voff` em below the
-#'   box centre. The default `0.35` was calibrated against Excel's line layout for
+#'   center-anchored, and the baseline is placed `text_voff` em below the
+#'   box center. The default `0.35` was calibrated against Excel's line layout for
 #'   Calibri; LibreOffice's optimum is around 0.24, so text there sits
 #'   ~0.1 em low. Increase to shift rendered text up,
 #'   decrease to shift it down, if your spreadsheet application's line
@@ -113,15 +113,19 @@ easel_dev_impl <- function(file, env, width = 6, height = 6,
     stop("'width' and 'height' must be at most 2348 inches")
   if (!is.finite(pointsize) || pointsize <= 0)
     stop("'pointsize' must be positive")
-  fontname <- as.character(fontname[1L])
+  fontname <- enc2utf8(as.character(fontname[1L]))
   if (is.na(fontname) || !nzchar(fontname))
     stop("'fontname' must be a non-empty string")
+  if (nchar(fontname, type = "bytes") > 200L)
+    stop("'fontname' must be at most 200 bytes")
   text_voff <- as.double(text_voff[1L])
   if (!is.finite(text_voff) || abs(text_voff) > 1)
     stop("'text_voff' must be a finite value in [-1, 1]")
   bg <- if (length(bg) && !is.na(bg[1L])) as.character(bg[1L]) else "transparent"
-  symbolfamily <- as.character(symbolfamily[1L])
+  symbolfamily <- enc2utf8(as.character(symbolfamily[1L]))
   if (is.na(symbolfamily)) symbolfamily <- ""
+  if (nchar(symbolfamily, type = "bytes") > 200L)
+    stop("'symbolfamily' must be at most 200 bytes")
   invisible(.Call(C_easeling_, file, width, height, pointsize, fontname,
                   isTRUE(as.logical(underline[1L])),
                   isTRUE(as.logical(strikeout[1L])), text_voff, env,
@@ -162,23 +166,23 @@ easel_xml <- function(code, ...) {
 #'
 #' Translates a cell range like `"A1:G15"` into a device size in inches, so
 #' that a plot drawn at that size fills the region exactly when anchored to
-#' the same `dims` — the dims-first workflow: pick the region, size the
+#' the same `dims` - the dims-first workflow: pick the region, size the
 #' device from it, then plot. Because the device is opened at the final
 #' size, R lays out text, margins, and legends for that size; nothing needs
 #' to be rescaled afterwards (DrawingML cannot rescale text in groups).
 #'
 #' Column widths and row heights are taken from `wb` when given, including
 #' custom widths/heights and the sheet defaults stored in its
-#' `sheetFormatPr`. Without `wb`, Excel's defaults are assumed (Calibri 11:
-#' 8.43 character column width = 64px, 15pt row height = 20px). The
-#' character-to-pixel conversion uses Excel's formula for a maximum digit
-#' width of 7px; workbooks with a different base font will be off by the
-#' ratio of their digit widths.
+#' `sheetFormatPr`. Without `wb`, the usual spreadsheet defaults are assumed
+#' (Calibri 11: 8.43 character column width = 64px, 15pt row height = 20px).
+#' Stored widths are converted to pixels with the ECMA-376 formula for a
+#' maximum digit width of 7px; workbooks with a different base font will be
+#' off by the ratio of their digit widths.
 #'
 #' @param dims A cell range such as `"A1:G15"` (both corners inclusive).
 #' @param wb Optionally, an `openxlsx2` workbook (`wbWorkbook`) to read the
 #'   actual column widths and row heights from.
-#' @param sheet Sheet index in `wb`. Default `1`.
+#' @param sheet Sheet name or index in `wb`. Default `1`.
 #'
 #' @return Named numeric vector `c(width = , height = )` in inches.
 #' @export
@@ -203,15 +207,17 @@ easel_size <- function(dims, wb = NULL, sheet = 1) {
   cols <- seq.int(min(a["col"], b["col"]), max(a["col"], b["col"]))
   rows <- seq.int(min(a["row"], b["row"]), max(a["row"], b["row"]))
 
-  def_chars <- 8.43
-  def_ht <- 15
-  col_chars <- rep(def_chars, length(cols))
-  row_ht <- rep(def_ht, length(rows))
+  # stored widths (<col width>, defaultColWidth) already include the 5 px
+  # cell padding (ECMA-376); a bare baseColWidth does not
+  col_px <- rep(trunc(8.43 * 7 + 0.5) + 5, length(cols))
+  row_ht <- rep(15, length(rows))
 
   if (!is.null(wb)) {
     if (!inherits(wb, "wbWorkbook"))
       stop("'wb' must be an openxlsx2 wbWorkbook")
-    ws <- wb$worksheets[[sheet]]
+    idx <- wb$validate_sheet(sheet)
+    if (length(idx) != 1L || is.na(idx)) stop("'sheet' not found in 'wb'")
+    ws <- wb$worksheets[[idx]]
     num_attr <- function(xml, attr) {
       m <- regmatches(xml, regexec(paste0(attr, "=\"([0-9.]+)\""), xml))[[1L]]
       if (length(m) == 2L) as.numeric(m[2L]) else NA_real_
@@ -219,11 +225,12 @@ easel_size <- function(dims, wb = NULL, sheet = 1) {
     fmt <- ws$sheetFormatPr
     if (length(fmt) == 1L && nzchar(fmt)) {
       v <- num_attr(fmt, "defaultColWidth")
-      if (is.na(v)) {
+      if (!is.na(v)) {
+        col_px[] <- trunc((256 * v + 18) * 7 / 256)
+      } else {
         base <- num_attr(fmt, "baseColWidth")
-        if (!is.na(base)) v <- base + 0.43
+        if (!is.na(base)) col_px[] <- trunc((base + 0.43) * 7 + 0.5) + 5
       }
-      if (!is.na(v)) col_chars[] <- v
       v <- num_attr(fmt, "defaultRowHeight")
       if (!is.na(v)) row_ht[] <- v
     }
@@ -233,7 +240,7 @@ easel_size <- function(dims, wb = NULL, sheet = 1) {
       wdt <- num_attr(cl, "width")
       if (anyNA(c(cmin, cmax, wdt))) next
       hit <- cols >= cmin & cols <= cmax
-      col_chars[hit] <- if (grepl("hidden=\"(1|true)\"", cl)) 0 else wdt
+      col_px[hit] <- if (grepl("hidden=\"(1|true)\"", cl)) 0 else trunc((256 * wdt + 18) * 7 / 256)
     }
     ra <- ws$sheet_data$row_attr
     if (is.data.frame(ra) && nrow(ra)) {
@@ -249,7 +256,6 @@ easel_size <- function(dims, wb = NULL, sheet = 1) {
     }
   }
 
-  col_px <- ifelse(col_chars <= 0, 0, trunc(col_chars * 7 + 0.5) + 5)
   row_px <- round(row_ht * 4 / 3)
   c(width = sum(col_px) / 96, height = sum(row_px) / 96)
 }

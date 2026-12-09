@@ -323,7 +323,7 @@ test_that("shapes without a transform take the anchor size from the sheet", {
   xl <- mkxlsx(drawing_parts(wsdr(plain), sheet))
   d <- easel_read(xl)
   unlink(xl)
-  expect_equal(d$width, (2 * round(12 * 7) + 2 * round((10 + 5 / 7) * 7)) * 9525 / 12700, tolerance = 0.01)
+  expect_equal(d$width, (2 * trunc((256 * 12 + 18) * 7 / 256) + 2 * (trunc(10.43 * 7 + 0.5) + 5)) * 9525 / 12700)
   sheet2 <- "<worksheet><sheetFormatPr defaultColWidth=\"9\"/></worksheet>"
   xl <- mkxlsx(drawing_parts(wsdr(plain), sheet2))
   d <- easel_read(xl)
@@ -463,7 +463,7 @@ test_that("slicer variants are resolved or fall back to nothing", {
 test_that("chart frames are skipped or warned about when they cannot be drawn", {
   skip_if(Sys.which("zip") == "", "no zip program")
   skip_if_not_installed("openxlsx2")
-  skip_if_not_installed("encharter")
+  skip_if_not_installed("encharter", "0.12")
   frame <- paste0(
     "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"600000\"/></xdr:xfrm>",
     "<a:graphic><a:graphicData><c:chart id=\"rId1\"/></a:graphicData></a:graphic></xdr:graphicFrame>",
@@ -725,4 +725,101 @@ test_that("an unreadable xls file is reported", {
   writeLines("junk", f)
   on.exit(unlink(f))
   expect_error(easel_read(f), "xls")
+})
+
+test_that("line styles R cannot take are reduced to ones it can", {
+  sf <- "<a:solidFill><a:srgbClr val=\"336699\"/></a:solidFill>"
+  ds <- paste(rep("<a:ds d=\"100000\" sp=\"200000\"/>", 5L), collapse = "")
+  lnx <- function(inner) paste0("<a:ln w=\"12700\">", sf, inner, "</a:ln>")
+  body <- paste0(
+    xsp(0, 0, 900000, 900000, prst("rect"), lnx(paste0("<a:custDash>", ds, "</a:custDash>"))),
+    xsp(1000000, 0, 900000, 900000, prst("rect"), lnx("<a:custDash/>")),
+    xsp(2000000, 0, 900000, 900000, prst("rect"), lnx("<a:custDash><a:ds sp=\"300000\"/></a:custDash>")),
+    xsp(0, 1000000, 900000, 900000, prst("rect"), lnx("<a:miter lim=\"80000\"/>"))
+  )
+  d <- read_xml(wsdr(body))
+  expect_identical(vapply(d$shapes, function(s) s$lty, ""), c("12121212", "solid", "13", "solid"))
+  expect_identical(d$shapes[[4L]]$lmitre, 1)
+  expect_no_error(draw_it(d))
+})
+
+test_that("a group without a transform is framed by its contents", {
+  sp <- xsp(914400, 457200, 914400, 914400, prst("rect"), "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>")
+  d <- read_xml(wsdr(paste0("<xdr:grpSp><xdr:nvGrpSpPr/><xdr:grpSpPr/>", sp, "</xdr:grpSp>")))
+  expect_equal(c(d$width, d$height), c(72, 72))
+  expect_no_error(draw_it(d))
+})
+
+test_that("pictures with padding or a full crop are drawn", {
+  skip_if(Sys.which("zip") == "", "no zip program")
+  skip_if_not_installed("png")
+  img <- tempfile(fileext = ".png")
+  png::writePNG(array(runif(20 * 30 * 3), c(20, 30, 3)), img)
+  on.exit(unlink(img))
+  pic <- function(rid, crop) {
+    paste0(
+      "<xdr:pic><xdr:blipFill><a:blip embed=\"", rid, "\"/>", crop, "</xdr:blipFill><xdr:spPr>",
+      "<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"600000\"/></a:xfrm></xdr:spPr></xdr:pic>"
+    )
+  }
+  body <- paste0(
+    pic("rId1", "<a:srcRect l=\"-10000\" r=\"-10000\"/>"),
+    pic("rId1", "<a:srcRect t=\"100000\"/>")
+  )
+  parts <- drawing_parts(wsdr(body), drels = rels_xml(rel1("rId1", "image", "../media/a.png")))
+  parts[["xl/media/a.png"]] <- readBin(img, "raw", file.size(img))
+  xl <- mkxlsx(parts)
+  on.exit(unlink(xl), add = TRUE)
+  d <- easel_read(xl)
+  expect_equal(dim(d$shapes[[1L]]$img)[1:2], c(20L, 30L))
+  expect_equal(dim(d$shapes[[2L]]$img)[1:2], c(1L, 30L))
+  expect_no_error(draw_it(d))
+})
+
+test_that("entities and character references are decoded once", {
+  run <- "a&#x2264;b &#38;lt; &#169; &amp;amp; &#x110000; &bogus;"
+  tx <- paste0("<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>", run, "</a:t></a:r></a:p></xdr:txBody>")
+  d <- read_xml(wsdr(xsp(0, 0, 900000, 900000, prst("rect"), body = tx)))
+  expect_identical(
+    d$shapes[[1L]]$paras[[1L]]$text,
+    "a\u2264b &lt; \u00a9 &amp; &#x110000; &bogus;"
+  )
+  expect_identical(Encoding(d$shapes[[1L]]$paras[[1L]]$text), "UTF-8")
+})
+
+test_that("sheet names are matched after decoding", {
+  skip_if(Sys.which("zip") == "", "no zip program")
+  sp <- xsp(0, 0, 900000, 900000, prst("rect"), "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>")
+  parts <- drawing_parts(wsdr(sp))
+  parts[["xl/workbook.xml"]] <- sub("name=\"S\"", "name=\"R&amp;D\"", wbxml, fixed = TRUE)
+  xl <- mkxlsx(parts)
+  on.exit(unlink(xl))
+  expect_s3_class(easel_read(xl, sheet = "R&D"), "easel_drawing")
+})
+
+test_that("custom geometry resolves shape guides", {
+  gd <- function(name, fmla) paste0("<a:gd name=\"", name, "\" fmla=\"", fmla, "\"/>")
+  fmla <- c(
+    g1 = "*/ w 1 2", g2 = "+- g1 hd2 0", g3 = "+/ r 0 2", g4 = "?: -1 l r", g5 = "?: 1 l r",
+    g6 = "abs -635000", g7 = "at2 1 1", g8 = "cat2 100 1 0", g9 = "cos 100 cd2", g10 = "max 1 2",
+    g11 = "min 1 2", g12 = "mod 3 4 0", g13 = "pin 0 5 3", g14 = "pin 0 -1 3", g15 = "pin 0 2 3",
+    g16 = "sat2 100 0 1", g17 = "sin 100 cd4", g18 = "sqrt 16", g19 = "sqrt -4", g20 = "tan 100 cd8",
+    g21 = "val adj"
+  )
+  want <- c(635000, 1905000, 635000, 1270000, 0, 635000, 2700000, 100, -100, 2, 1, 5, 3, 0, 2, 100, 100, 4, 0, 100, 50000)
+  pt <- function(op, x, y = "t") paste0("<a:", op, "><a:pt x=\"", x, "\" y=\"", y, "\"/></a:", op, ">")
+  cust <- paste0(
+    "<a:custGeom><a:avLst>", gd("adj", "val 50000"), "</a:avLst><a:gdLst>",
+    paste(mapply(gd, names(fmla), fmla), collapse = ""), gd("bad", "nosuchop 1"), "<a:gd name=\"nofmla\"/>",
+    "</a:gdLst><a:pathLst><a:path>", pt("moveTo", "l"),
+    paste(vapply(names(fmla), function(g) pt("lnTo", g), ""), collapse = ""),
+    pt("lnTo", "bad"), pt("lnTo", "nosuchguide"), pt("lnTo", "r", "b"),
+    "</a:path></a:pathLst></a:custGeom>"
+  )
+  sf <- "<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>"
+  expect_no_warning(d <- read_xml(wsdr(xsp(0, 0, 1270000, 2540000, cust, sf))))
+  ring <- d$shapes[[1L]]$rings[[1L]]
+  expect_equal(ring$x, (c(0, want, 1270000) - min(want)) / 12700)
+  expect_equal(tail(ring$y, 1L) - ring$y[1L], 200)
+  expect_no_error(draw_it(d))
 })

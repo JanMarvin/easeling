@@ -200,7 +200,7 @@ test_that("embedded pictures are read and drawn", {
 
 test_that("charts in a workbook are found and drawn", {
   skip_if_not_installed("openxlsx2")
-  skip_if_not_installed("encharter")
+  skip_if_not_installed("encharter", "0.12")
   wb <- openxlsx2::wb_workbook()$add_worksheet("Data")$add_data(x = data.frame(
     Month = month.abb[1:6], Sales = c(120, 135, 128, 160, 175, 190)
   ))
