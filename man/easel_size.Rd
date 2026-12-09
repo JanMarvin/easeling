@@ -7,32 +7,32 @@
 easel_size(dims, wb = NULL, sheet = 1)
 }
 \arguments{
-\item{dims}{A cell range such as `"A1:G15"` (both corners inclusive).}
+\item{dims}{A cell range such as \code{"A1:G15"} (both corners inclusive).}
 
-\item{wb}{Optionally, an `openxlsx2` workbook (`wbWorkbook`) to read the
+\item{wb}{Optionally, an \code{openxlsx2} workbook (\code{wbWorkbook}) to read the
 actual column widths and row heights from.}
 
-\item{sheet}{Sheet index in `wb`. Default `1`.}
+\item{sheet}{Sheet name or index in \code{wb}. Default \code{1}.}
 }
 \value{
-Named numeric vector `c(width = , height = )` in inches.
+Named numeric vector \code{c(width = , height = )} in inches.
 }
 \description{
-Translates a cell range like `"A1:G15"` into a device size in inches, so
+Translates a cell range like \code{"A1:G15"} into a device size in inches, so
 that a plot drawn at that size fills the region exactly when anchored to
-the same `dims` — the dims-first workflow: pick the region, size the
+the same \code{dims} - the dims-first workflow: pick the region, size the
 device from it, then plot. Because the device is opened at the final
 size, R lays out text, margins, and legends for that size; nothing needs
 to be rescaled afterwards (DrawingML cannot rescale text in groups).
 }
 \details{
-Column widths and row heights are taken from `wb` when given, including
+Column widths and row heights are taken from \code{wb} when given, including
 custom widths/heights and the sheet defaults stored in its
-`sheetFormatPr`. Without `wb`, Excel's defaults are assumed (Calibri 11:
-8.43 character column width = 64px, 15pt row height = 20px). The
-character-to-pixel conversion uses Excel's formula for a maximum digit
-width of 7px; workbooks with a different base font will be off by the
-ratio of their digit widths.
+\code{sheetFormatPr}. Without \code{wb}, the usual spreadsheet defaults are assumed
+(Calibri 11: 8.43 character column width = 64px, 15pt row height = 20px).
+Stored widths are converted to pixels with the ECMA-376 formula for a
+maximum digit width of 7px; workbooks with a different base font will be
+off by the ratio of their digit widths.
 }
 \examples{
 easel_size("A1:G15")

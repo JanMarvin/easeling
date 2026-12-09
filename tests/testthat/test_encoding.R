@@ -79,3 +79,15 @@ test_that("easel_xml() returns a UTF-8 string", {
   expect_true(has_bytes(charToRaw(x), l))
   expect_true(has_bytes(charToRaw(x), "Schrift \u00c4"))
 })
+
+test_that("font families that are not UTF-8 are translated", {
+  fam <- "Grad \u00b0C"
+  representable <- l10n_info()[["UTF-8"]] || l10n_info()[["Latin-1"]]
+  f <- easel_dev(width = 4, height = 3)
+  grid::grid.newpage()
+  grid::grid.text("x", gp = grid::gpar(fontfamily = latin1(fam)))
+  dev.off()
+  xml <- xml_bytes(f)
+  expect_true(validUTF8(rawToChar(xml)))
+  if (representable) expect_true(has_bytes(xml, fam))
+})

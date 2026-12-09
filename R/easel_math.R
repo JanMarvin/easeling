@@ -1,13 +1,5 @@
 ooxml_math <- function(dom, i) {
   q <- function(x) paste0("\"", gsub("([\"\\\\])", "\\\\\\1", x), "\"")
-  decode <- function(x) {
-    Encoding(x) <- "UTF-8"
-    x <- gsub("&lt;", "<", x, fixed = TRUE)
-    x <- gsub("&gt;", ">", x, fixed = TRUE)
-    x <- gsub("&quot;", "\"", x, fixed = TRUE)
-    x <- gsub("&apos;", "'", x, fixed = TRUE)
-    gsub("&amp;", "&", x, fixed = TRUE)
-  }
   text_expr <- function(tx) {
     cp <- utf8ToInt(tx)
     if (length(cp) == 0L) return(q(""))
@@ -55,7 +47,7 @@ ooxml_math <- function(dom, i) {
     switch(nm,
       r = {
         tn <- ooxml_kids(dom, node, "t")[1L]
-        if (is.na(tn)) q("") else text_expr(decode(dom$text[tn]))
+        if (is.na(tn)) q("") else text_expr(dom$text[tn])
       },
       f = paste0("frac(", ch(node, "num"), ", ", ch(node, "den"), ")"),
       sSup = paste0("{", ch(node, "e"), "}^{", ch(node, "sup"), "}"),

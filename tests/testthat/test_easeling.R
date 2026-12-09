@@ -93,7 +93,7 @@ test_that("lines() with multiple points produces an open (non-closed) polyline p
   expect_equal(count_matches(f, "<a:close/>"), 0)
 })
 
-test_that("NA border colour produces a no-fill line (not a solid stroke)", {
+test_that("NA border color produces a no-fill line (not a solid stroke)", {
   f <- easel_dev(width = 3, height = 3)
   plot.new()
   rect(0.2, 0.2, 0.8, 0.8, col = "grey", border = NA)
@@ -216,7 +216,7 @@ test_that("grid.raster() renders as run-length-encoded rects, not silently dropp
   f <- easel_dev(width = 3, height = 3)
   grid::grid.newpage()
   suppressWarnings(
-    # 2x2 raster: top row red+red, bottom row blue+blue — RLE produces runs of 2
+    # 2x2 raster: top row red+red, bottom row blue+blue - RLE produces runs of 2
     grid::grid.raster(as.raster(matrix(c("red", "red", "blue", "blue"), nrow = 2, byrow = TRUE)))
   )
   dev.off()
@@ -294,7 +294,7 @@ test_that("plain solid fills are unaffected by gradient support", {
 
 # Transparency ---------------------------------------------------------------
 
-test_that("alpha-transparent colours produce a non-100000 alpha value", {
+test_that("alpha-transparent colors produce a non-100000 alpha value", {
   f <- easel_dev(width = 3, height = 3)
   plot.new()
   rect(0.2, 0.2, 0.8, 0.8, col = grDevices::adjustcolor("red", alpha.f = 0.5))
@@ -451,8 +451,8 @@ test_that("all named lty values emit custDash and are pairwise distinct", {
 # Geometry clipping ----------------------------------------------------------
 # Each test uses plot.new() (no axes, no decorations) so the only shapes in
 # the XML beyond the background rect are what the test explicitly draws.
-# Clip bounds are read from par() during drawing — the same values R uses
-# internally — so we're checking that the device agrees with R, not with
+# Clip bounds are read from par() during drawing - the same values R uses
+# internally - so we're checking that the device agrees with R, not with
 # hard-coded numbers.
 
 pt_to_emu <- 12700
@@ -698,7 +698,7 @@ test_that("rotated rasterImage emits clipped quads at the right anchor", {
   expect_lte(max(bb$x1), clip["x1"] + tol)
 })
 
-test_that("fully transparent polyline colour emits no shapes", {
+test_that("fully transparent polyline color emits no shapes", {
   f <- easel_dev(width = 3, height = 3)
   plot.new()
   lines(c(0.1, 0.5, 0.9), c(0.1, 0.9, 0.1), col = NA)
@@ -1204,13 +1204,13 @@ test_that("easel_size parses both sheetFormatPr shapes openxlsx2 has written", {
   ws <- wb$worksheets[[1]]
   ws$sheetFormatPr <- '<sheetFormatPr defaultColWidth="8.88671875" defaultRowHeight="15"/>'
   expect_equal(unname(easel_size("A1", wb)),
-               c(trunc(8.88671875 * 7 + 0.5) + 5, round(15 * 4 / 3)) / 96)  # 67 x 20 px
+               c(trunc((256 * 8.88671875 + 18) * 7 / 256), round(15 * 4 / 3)) / 96)  # 62 x 20 px
   ws$sheetFormatPr <- '<sheetFormatPr baseColWidth="8" defaultRowHeight="16"/>'
   expect_equal(unname(easel_size("A1", wb)),
                c(trunc(8.43 * 7 + 0.5) + 5, round(16 * 4 / 3)) / 96)        # 64 x 21 px
 })
 
-test_that("radial gradient focus follows R's start-circle centre", {
+test_that("radial gradient focus follows R's start-circle center", {
   skip_if_not(getRversion() >= "4.1.0")
   f <- easel_dev(width = 4, height = 4)
   grid::grid.rect(gp = grid::gpar(fill = grid::radialGradient(
@@ -1323,7 +1323,7 @@ make_glyphs <- function(chars, size = 24, col = "black") {
 
 test_that("glyph-based text renders as positioned per-glyph runs", {
   skip_if_not(getRversion() >= "4.3.0")
-  skip_if_not_installed("systemfonts")
+  skip_if_not_installed("systemfonts", "1.1.0")
   f <- easel_dev(width = 3, height = 2, metrics = FALSE)
   plot.new()
   grid::grid.glyph(make_glyphs(c("H", "i", "\u00e9"), col = "forestgreen"))
@@ -1349,7 +1349,7 @@ test_that("device capabilities are declared accurately", {
 
 test_that("unmapped glyph ids warn once and are dropped", {
   skip_if_not(getRversion() >= "4.3.0")
-  skip_if_not_installed("systemfonts")
+  skip_if_not_installed("systemfonts", "1.1.0")
   gi <- make_glyphs(c("H", "i"))
   gi$glyphs$id[2] <- 999999L
   f <- easel_dev(width = 3, height = 2, metrics = FALSE)
@@ -1363,7 +1363,7 @@ test_that("unmapped glyph ids warn once and are dropped", {
 
 test_that("without systemfonts, glyphs warn loudly instead of vanishing", {
   skip_if_not(getRversion() >= "4.3.0")
-  skip_if_not_installed("systemfonts")
+  skip_if_not_installed("systemfonts", "1.1.0")
   gi <- make_glyphs("H")   # built while systemfonts is available
   testthat::local_mocked_bindings(
     has_systemfonts = function() FALSE, .package = "easeling"
@@ -1378,7 +1378,7 @@ test_that("without systemfonts, glyphs warn loudly instead of vanishing", {
 
 test_that("a failing glyph lookup drops the glyphs without crashing", {
   skip_if_not(getRversion() >= "4.3.0")
-  skip_if_not_installed("systemfonts")
+  skip_if_not_installed("systemfonts", "1.1.0")
   gi <- make_glyphs("H")
   testthat::local_mocked_bindings(
     glyph_chars = function(file, index, ids) stop("lookup broke"),
@@ -1423,7 +1423,7 @@ blank_dev <- function(...) {
   f
 }
 
-# text() centres a string vertically using its own metrics, and which
+# text() centers a string vertically using its own metrics, and which
 # metrics the engine uses for that has changed between R versions. Tests
 # that expect a merge therefore repeat one word, so every call is placed
 # on the same baseline whatever rule the engine applies.
@@ -1472,13 +1472,13 @@ test_that("an intervening shape flushes buffered text in order", {
             regexpr("123456", body, fixed = TRUE))
 })
 
-test_that("coalesced runs keep their own colour and face", {
+test_that("coalesced runs keep their own color and face", {
   # every call here uses the same string and the same face, because the
-  # engine derives the baseline of a centred string from its metrics and
+  # engine derives the baseline of a centered string from its metrics and
   # both of those feed into it - two calls that differ in either are two
   # baselines, and a merge would be wrong rather than missing. gridtext
   # puts a whole line on one explicit baseline, which is why marked-up
-  # titles merge across colour, face and size in practice.
+  # titles merge across color, face and size in practice.
   f <- blank_dev()
   y <- grconvertY(0.5, "npc", "user")
   x <- 0.05
@@ -1521,7 +1521,7 @@ test_that("a size change breaks the run", {
 
 test_that("glyph runs keep their engine-given positions", {
   skip_if_not(getRversion() >= "4.3.0")
-  skip_if_not_installed("systemfonts")
+  skip_if_not_installed("systemfonts", "1.1.0")
   f <- easel_dev(width = 3, height = 2, metrics = FALSE)
   plot.new()
   grid::grid.glyph(make_glyphs(c("H", "i"), col = "forestgreen"))
@@ -1685,7 +1685,7 @@ test_that("equal cells in a row become one rectangle", {
   f <- easel_dev(width = 4, height = 4, metrics = FALSE)
   par(mar = rep(0, 4))
   plot.new()
-  # each row is one colour, so each row is one rectangle
+  # each row is one color, so each row is one rectangle
   m <- matrix(rep(rainbow(8), 8), nrow = 8)
   rasterImage(as.raster(m), 0, 0, 1, 1)
   dev.off()
@@ -1745,20 +1745,20 @@ raster_cell <- function(m) {
   full <- diff(grconvertX(c(0, 1), "user", "device"))
   dev.off()
   # row 1 is the enclosing group; row 2 is the first cell drawn, the one
-  # with a neighbour on both the right and below
+  # with a neighbor on both the right and below
   b <- shape_boxes(f)
   c(width = unname(b[2L, 3]), half = full / 2)
 }
 
-test_that("an opaque cell does not bleed into a transparent neighbour", {
+test_that("an opaque cell does not bleed into a transparent neighbor", {
   # nothing is drawn over the overlap in a transparent cell, so the rect
   # has to stop at the cell boundary
   v <- raster_cell(matrix(c("red", NA, NA, NA), nrow = 2))
   expect_equal(unname(v[["width"]]), unname(v[["half"]]), tolerance = 1e-4)
 })
 
-test_that("an opaque cell still bleeds into an opaque neighbour", {
-  # half a cell of overlap, painted over by the neighbour drawn after it
+test_that("an opaque cell still bleeds into an opaque neighbor", {
+  # half a cell of overlap, painted over by the neighbor drawn after it
   v <- raster_cell(matrix(c("red", "blue", "green", "black"), nrow = 2))
   expect_equal(unname(v[["width"]]), unname(v[["half"]]) * 1.5,
                tolerance = 1e-4)
@@ -1822,4 +1822,72 @@ test_that("a linear gradient just below a full turn keeps its angle in range", {
   xml <- read_xml_text(f)
   ang <- as.numeric(regmatches(xml, gregexpr("(?<=lin ang=\")[0-9]+", xml, perl = TRUE))[[1]])
   expect_true(all(ang >= 0 & ang < 21600000))
+})
+
+test_that("easel_size converts stored widths with the padding they hold and takes sheet names", {
+  skip_if_not_installed("openxlsx2")
+  wb <- openxlsx2::wb_workbook()$add_worksheet("a")$add_worksheet("b")
+  wb$worksheets[[2]]$cols_attr <- '<col min="2" max="2" width="25.7109375" customWidth="1"/>'
+  expect_equal(easel_size("B1", wb, sheet = "b")[["width"]], 180 / 96)
+  expect_equal(easel_size("B1", wb, sheet = 2), easel_size("B1", wb, sheet = "b"))
+  expect_equal(easel_size("B1", wb, sheet = "a")[["width"]], 64 / 96)
+  expect_error(easel_size("A1", wb, sheet = "zz"), "not found")
+  expect_error(easel_size("A1", wb, sheet = 3), "not found")
+})
+
+test_that("an invalid background color errors before a file is written", {
+  f <- tempfile(fileext = ".xml")
+  expect_error(easel_dev(f, bg = "no such color"), "color")
+  expect_false(file.exists(f))
+  expect_error(easel_xml(plot(1), bg = "no such color"), "color")
+})
+
+test_that("font names longer than the device holds are refused", {
+  expect_error(easel_dev(fontname = paste0("x", strrep("\u00e4", 100))), "200 bytes")
+  expect_error(easel_dev(fontname = strrep("x", 201)), "200 bytes")
+  expect_error(easel_dev(symbolfamily = strrep("x", 201)), "200 bytes")
+  f <- easel_dev(fontname = strrep("x", 200))
+  dev.off()
+  expect_true(file.exists(f))
+})
+
+test_that("a line through a reflex corner of a clip path stays one shape", {
+  skip_if_not(getRversion() >= "4.1.0")
+  f <- easel_dev(width = 6, height = 6)
+  grid::grid.newpage()
+  corner <- grid::polygonGrob(c(0.2, 0.8, 0.8, 0.5, 0.5, 0.2), c(0.2, 0.2, 0.5, 0.5, 0.8, 0.8))
+  grid::pushViewport(grid::viewport(clip = corner))
+  grid::grid.segments(0.3, 0.7, 0.7, 0.3)
+  dev.off()
+  expect_equal(count_matches(f, "<a:moveTo>"), 1L)
+  expect_equal(count_matches(f, "<a:lnTo>"), 1L)
+  expect_wellformed_fragment(f)
+})
+
+test_that("a masked path keeps every vertex the mask leaves", {
+  skip_if_not(getRversion() >= "4.2.0")
+  f <- easel_dev(width = 6, height = 6)
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(mask = grid::circleGrob(r = 0.3, gp = grid::gpar(fill = "black"))))
+  grid::grid.path(c(0.1, 0.15, 0.12, 0.05, 0.95, 0.5), c(0.08, 0.08, 0.12, 0.05, 0.05, 0.95),
+                  id = rep(1:2, each = 3), rule = "evenodd", gp = grid::gpar(fill = "red", col = NA))
+  dev.off()
+  txt <- read_xml_text(f)
+  path <- regmatches(txt, regexpr("<a:path [^>]*>.*?</a:path>", txt, perl = TRUE))
+  expect_equal(lengths(regmatches(path, gregexpr("<a:moveTo>", path))), 1L)
+  expect_gt(lengths(regmatches(path, gregexpr("<a:lnTo>", path))), 22L)
+  expect_wellformed_fragment(f)
+})
+
+test_that("font_match is NULL without systemfonts", {
+  testthat::local_mocked_bindings(
+    has_systemfonts = function() FALSE, .package = "easeling"
+  )
+  expect_null(font_match("Calibri"))
+})
+
+test_that("a missing symbolfamily keeps symbols in fontname", {
+  x <- easel_xml(plot(1, main = quote(alpha)), symbolfamily = NA_character_)
+  expect_false(grepl("typeface=\"NA\"", x, fixed = TRUE))
+  expect_match(x, "typeface=\"Calibri\"", fixed = TRUE)
 })
