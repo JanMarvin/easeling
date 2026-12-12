@@ -73,7 +73,9 @@ typedef struct {
   char *path;      /* NULL: return the drawing as a string via result_env */
   SEXP result_env;
   SEXP glyph_fun;  /* easeling:::glyph_chars, or NULL without systemfonts */
-  int glyph_warned_nosf, glyph_warned_unmapped;
+  int glyph_warned_nosf, glyph_warned_unmapped, glyph_warned_lookup;
+  SEXP groups;     /* group sources, drawn when the group is used */
+  int group_warned;
   int shape_id;
   int page;
   double clip_x0, clip_y0, clip_x1, clip_y1;
@@ -444,25 +446,26 @@ static int sh_clip_edge(const double *ix, const double *iy, int n,
   return m;
 }
 
-/* Clip a polygon ring against the axis-aligned clip rectangle.
- buf1/buf2 are scratch buffers each of size >= 2*n.
- Returns number of output vertices in ox/oy (pointing into buf1 or buf2). */
+/* Clip a polygon ring against the axis-aligned clip rectangle. Every
+ pass emits at most two points per input edge, so each pass gets an
+ output buffer of twice its input; a self-intersecting ring can nearly
+ double at every edge. Returns the vertex count in ox/oy (R_alloc). */
 static int clip_polygon_sh(const double *x, const double *y, int n,
                            double cx0, double cy0, double cx1, double cy1,
-                           double *buf1x, double *buf1y,
-                           double *buf2x, double *buf2y,
                            double **ox, double **oy) {
-  /* copy input into buf1 */
-  for (int i = 0; i < n; i++) { buf1x[i] = x[i]; buf1y[i] = y[i]; }
+  const int axis[4] = {0, 0, 1, 1}, sign[4] = {+1, -1, +1, -1};
+  const double bound[4] = {cx0, cx1, cy0, cy1};
+  const double *ix = x, *iy = y;
+  double *bx = NULL, *by = NULL;
   int m = n;
-  m = sh_clip_edge(buf1x, buf1y, m, buf2x, buf2y, 0, +1, cx0); /* x >= cx0 */
-  if (m == 0) { *ox = buf2x; *oy = buf2y; return 0; }
-  m = sh_clip_edge(buf2x, buf2y, m, buf1x, buf1y, 0, -1, cx1); /* x <= cx1 */
-  if (m == 0) { *ox = buf1x; *oy = buf1y; return 0; }
-  m = sh_clip_edge(buf1x, buf1y, m, buf2x, buf2y, 1, +1, cy0); /* y >= cy0 */
-  if (m == 0) { *ox = buf2x; *oy = buf2y; return 0; }
-  m = sh_clip_edge(buf2x, buf2y, m, buf1x, buf1y, 1, -1, cy1); /* y <= cy1 */
-  *ox = buf1x; *oy = buf1y;
+  for (int e = 0; e < 4; e++) {
+    bx = (double *) (void *) R_alloc((size_t) m * 2 + 1, sizeof(double));
+    by = (double *) (void *) R_alloc((size_t) m * 2 + 1, sizeof(double));
+    m = sh_clip_edge(ix, iy, m, bx, by, axis[e], sign[e], bound[e]);
+    ix = bx; iy = by;
+    if (m == 0) break;
+  }
+  *ox = bx; *oy = by;
   return m;
 }
 
@@ -512,9 +515,39 @@ static void capture_ring(xdrDesc *d, const double *x, const double *y, int n) {
     if (!d->cap_any || y[i] > d->cap_by1) d->cap_by1 = y[i];
     d->cap_any = 1;
   }
-  if (d->ring_n > 0 || n < 3 || n > CLIP_RING_MAX) { d->cap_fail = 1; return; }
-  for (int i = 0; i < n; i++) { d->ring_x[i] = x[i]; d->ring_y[i] = y[i]; }
-  d->ring_n = n;
+  if (n < 3 || n > CLIP_RING_MAX) { d->cap_fail = 1; return; }
+  double cx[CLIP_RING_MAX], cy[CLIP_RING_MAX];
+  int m = 0;
+  for (int i = 0; i < n; i++) {
+    if (m > 0 && x[i] == cx[m - 1] && y[i] == cy[m - 1]) continue;
+    cx[m] = x[i]; cy[m] = y[i]; m++;
+  }
+  if (m > 1 && cx[0] == cx[m - 1] && cy[0] == cy[m - 1]) m--;
+  /* grid's rounded rectangles step back along each edge before the corner
+   arc starts; such a spike, where the outline turns back on itself, would
+   make the ring non-convex */
+  for (int i = 0; m > 3 && i < m; i++) {
+    int h = (i + m - 1) % m, j = (i + 1) % m;
+    double ax = cx[i] - cx[h], ay = cy[i] - cy[h];
+    double bx = cx[j] - cx[i], by = cy[j] - cy[i];
+    double c = ax * by - ay * bx, dot = ax * bx + ay * by;
+    if (dot < 0.0 && fabs(c) < 0.1 * sqrt((ax * ax + ay * ay) * (bx * bx + by * by))) {
+      for (int k = i; k < m - 1; k++) { cx[k] = cx[k + 1]; cy[k] = cy[k + 1]; }
+      m--;
+      i = -1;
+    }
+  }
+  if (m < 3) { d->cap_fail = 1; return; }
+  if (d->ring_n > 0) {
+    /* a filled and bordered shape arrives twice: fill, then outline */
+    int same = (m == d->ring_n);
+    for (int i = 0; same && i < m; i++)
+      if (cx[i] != d->ring_x[i] || cy[i] != d->ring_y[i]) same = 0;
+    if (!same) d->cap_fail = 1;
+    return;
+  }
+  for (int i = 0; i < m; i++) { d->ring_x[i] = cx[i]; d->ring_y[i] = cy[i]; }
+  d->ring_n = m;
 }
 
 /* Sutherland-Hodgman against one directed ring edge; inside is where
@@ -540,23 +573,22 @@ static int sh_clip_ring_edge(const double *ix, const double *iy, int n,
   return m;
 }
 
+/* as clip_polygon_sh, one pass per ring edge */
 static int clip_polygon_ring(const double *x, const double *y, int n,
                              const double *rx, const double *ry, int rn,
-                             double *buf1x, double *buf1y,
-                             double *buf2x, double *buf2y,
                              double **ox, double **oy) {
-  for (int i = 0; i < n; i++) { buf1x[i] = x[i]; buf1y[i] = y[i]; }
+  const double *ax = x, *ay = y;
+  double *bx = NULL, *by = NULL;
   int m = n;
-  double *ax = buf1x, *ay = buf1y, *bx = buf2x, *by = buf2y;
   for (int e = 0; e < rn; e++) {
     int f = (e + 1) % rn;
+    bx = (double *) (void *) R_alloc((size_t) m * 2 + 1, sizeof(double));
+    by = (double *) (void *) R_alloc((size_t) m * 2 + 1, sizeof(double));
     m = sh_clip_ring_edge(ax, ay, m, rx[e], ry[e], rx[f], ry[f], bx, by);
-    double *t;
-    t = ax; ax = bx; bx = t;
-    t = ay; ay = by; by = t;
+    ax = bx; ay = by;
     if (m == 0) break;
   }
-  *ox = ax; *oy = ay;
+  *ox = bx; *oy = by;
   return m;
 }
 
@@ -707,7 +739,9 @@ static int gh_clip(const double *sx, const double *sy, int sn,
       if (d1 != 0.0) {
         double t = ((px - ax) * (qy - py) - (py - ay) * (qx - px)) / d1;
         double u = ((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / d1;
-        if (t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0) {
+        /* the count above used the same arithmetic, but a compiler may
+         contract it differently here; never outgrow the pool */
+        if (t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0 && used + 2 <= npool) {
           gh_node *is = &pool[used++];
           gh_node *ic = &pool[used++];
           memset(is, 0, sizeof(*is));
@@ -867,13 +901,8 @@ static int clip_ring_dispatch(const double *x, const double *y, int n,
                               double *outx, double *outy, int *outn,
                               int max_pts) {
   if (convex) {
-    int cap = 2 * (n + rn) + 8;
-    double *b1x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-    double *b1y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-    double *b2x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-    double *b2y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
     double *ox, *oy;
-    int m = clip_polygon_ring(x, y, n, rx, ry, rn, b1x, b1y, b2x, b2y, &ox, &oy);
+    int m = clip_polygon_ring(x, y, n, rx, ry, rn, &ox, &oy);
     if (m < 3 || m > max_pts) return 0;
     for (int i = 0; i < m; i++) { outx[i] = ox[i]; outy[i] = oy[i]; }
     outn[0] = m;
@@ -891,22 +920,17 @@ static int dev_clip_polygon_multi(const xdrDesc *d, const double *x,
   double cx0 = fmin(d->clip_x0, d->clip_x1), cx1 = fmax(d->clip_x0, d->clip_x1);
   double cy0 = fmin(d->clip_y0, d->clip_y1), cy1 = fmax(d->clip_y0, d->clip_y1);
   int rings = (d->clip_shaped ? d->ring_n : 0) + (d->mask_shaped ? d->mask_n : 0);
-  int max_pts = 4 * (n + rings + 16);
+  double *ox, *oy;
+  int m = clip_polygon_sh(x, y, n, cx0, cy0, cx1, cy1, &ox, &oy);
+  if (m < 3) return 0;
+  /* sized from the rectangle-clipped ring, which can outgrow the input */
+  int max_pts = 4 * (m + rings + 16);
   double *ax = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
   double *ay = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
   double *bx2 = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
   double *by2 = (double *) (void *) R_alloc((size_t) max_pts, sizeof(double));
   int *an = (int *) (void *) R_alloc((size_t) max_pts, sizeof(int));
   int *bn = (int *) (void *) R_alloc((size_t) max_pts, sizeof(int));
-
-  int cap = 2 * (n + 4) + 8;
-  double *b1x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-  double *b1y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-  double *b2x = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-  double *b2y = (double *) (void *) R_alloc((size_t) cap, sizeof(double));
-  double *ox, *oy;
-  int m = clip_polygon_sh(x, y, n, cx0, cy0, cx1, cy1, b1x, b1y, b2x, b2y, &ox, &oy);
-  if (m < 3) return 0;
   int np = 1;
   for (int i = 0; i < m; i++) { ax[i] = ox[i]; ay[i] = oy[i]; }
   an[0] = m;
@@ -1309,6 +1333,7 @@ static void Xdr_Close(pDevDesc dd) {
     R_ReleaseObject(d->result_env);
   }
   if (d->glyph_fun != NULL) R_ReleaseObject(d->glyph_fun);
+  if (d->groups != R_NilValue) R_ReleaseObject(d->groups);
   free(d->out.data);
   free(d);
 }
@@ -1468,6 +1493,13 @@ static void Xdr_Rect(double x0, double y0, double x1, double y1,
     }
     return;
   }
+  /* nothing to draw: no fill, no pattern and no border */
+  if ((gc->fill == NA_INTEGER || R_TRANSPARENT(gc->fill)) &&
+#if R_GE_version >= 13
+      gc->patternFill == R_NilValue &&
+#endif
+      (gc->col == NA_INTEGER || R_TRANSPARENT(gc->col) || gc->lty == LTY_BLANK))
+    return;
   if (d->clip_shaped || d->mask_shaped) {
     double qx[4] = {fmin(x0, x1), fmax(x0, x1), fmax(x0, x1), fmin(x0, x1)};
     double qy[4] = {fmin(y0, y1), fmin(y0, y1), fmax(y0, y1), fmax(y0, y1)};
@@ -1522,6 +1554,13 @@ static void Xdr_Circle(double x, double y, double r, const pGEcontext gc, pDevDe
     }
     return;
   }
+  /* nothing to draw: no fill, no pattern and no border */
+  if ((gc->fill == NA_INTEGER || R_TRANSPARENT(gc->fill)) &&
+#if R_GE_version >= 13
+      gc->patternFill == R_NilValue &&
+#endif
+      (gc->col == NA_INTEGER || R_TRANSPARENT(gc->col) || gc->lty == LTY_BLANK))
+    return;
   if (fully_outside_clip(d, x - r, y - r, x + r, y + r)) return;
   double cx0 = fmin(d->clip_x0, d->clip_x1), cx1 = fmax(d->clip_x0, d->clip_x1);
   double cy0 = fmin(d->clip_y0, d->clip_y1), cy1 = fmax(d->clip_y0, d->clip_y1);
@@ -1565,6 +1604,13 @@ static void Xdr_Polygon(int n, double *x, double *y, const pGEcontext gc, pDevDe
     if (capture_visible(d, gc)) capture_ring(d, x, y, n);
     return;
   }
+  /* nothing to draw: no fill, no pattern and no border */
+  if ((gc->fill == NA_INTEGER || R_TRANSPARENT(gc->fill)) &&
+#if R_GE_version >= 13
+      gc->patternFill == R_NilValue &&
+#endif
+      (gc->col == NA_INTEGER || R_TRANSPARENT(gc->col) || gc->lty == LTY_BLANK))
+    return;
   emit_clipped_ring(d, x, y, n, gc);
 }
 
@@ -1602,6 +1648,13 @@ static void Xdr_Path(double *x, double *y, int npoly, int *nper,
     }
     return;
   }
+  /* nothing to draw: no fill, no pattern and no border */
+  if ((gc->fill == NA_INTEGER || R_TRANSPARENT(gc->fill)) &&
+#if R_GE_version >= 13
+      gc->patternFill == R_NilValue &&
+#endif
+      (gc->col == NA_INTEGER || R_TRANSPARENT(gc->col) || gc->lty == LTY_BLANK))
+    return;
 
   int total = 0;
   for (int k = 0; k < npoly; k++) total += nper[k];
@@ -1859,7 +1912,8 @@ static void text_flush(pDevDesc dd) {
     xfrm_rot(d, bx0, by0, bx1, by1, ooxml_rot);
     mb_printf(&d->out, "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>"
               "<a:ln><a:noFill/></a:ln></xdr:spPr>");
-    mb_printf(&d->out, "<xdr:txBody><a:bodyPr anchor=\"ctr\" wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:lstStyle/>");
+    mb_printf(&d->out, "<xdr:txBody><a:bodyPr anchor=\"ctr\" wrap=\"none\" "
+              "lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:lstStyle/>");
 
     mb_printf(&d->out, "<a:p><a:pPr algn=\"%s\"/>", algn);
     for (int i = 0; i < n; i++) {
@@ -1877,8 +1931,9 @@ static void text_flush(pDevDesc dd) {
                 sz, b_attr, i_attr, u_attr, strike_attr, rise_attr);
       srgb_clr(&d->out, r->col);
       mb_printf(&d->out,
-                "</a:solidFill><a:latin typeface=\"%s\"/><a:cs typeface=\"%s\"/></a:rPr>"
-                "<a:t>%s</a:t></a:r>", fbuf, fbuf, r->t);
+                "</a:solidFill><a:latin typeface=\"%s\"/><a:ea typeface=\"%s\"/>"
+                "<a:cs typeface=\"%s\"/></a:rPr><a:t>%s</a:t></a:r>",
+                fbuf, fbuf, fbuf, r->t);
     }
     mb_printf(&d->out, "</a:p></xdr:txBody></xdr:sp>\n");
   }
@@ -2098,19 +2153,74 @@ static SEXP Xdr_Capabilities(SEXP cap) {
   return cap;
 }
 
-/* groups/paths declare capability "no", so the engine renders their
- fallbacks and never reaches these */
-/* # nocov start */
+/* A group is kept as its source and drawn into the drawing when it is
+ used, so only plain groups work: the "over" operator, no destination,
+ no transformation. marquee wraps text with boxes or images in one. */
 static SEXP Xdr_DefineGroup(SEXP source, int op, SEXP destination, pDevDesc dd) {
-  (void) source; (void) op; (void) destination; (void) dd;   /* # nocov */
-  return R_NilValue;                                         /* # nocov */
+  text_flush(dd);
+  xdrDesc *d = (xdrDesc *) dd->deviceSpecific;
+  if (op != R_GE_compositeOver || destination != R_NilValue) {
+    if (!d->group_warned) {
+      Rf_warning("easeling: groups with a destination or a compositing "
+                 "operator other than \"over\" are not supported; group dropped");
+      d->group_warned = 1;
+    }
+    return R_NilValue;
+  }
+  R_xlen_t n = (d->groups == R_NilValue) ? 0 : Rf_xlength(d->groups);
+  R_xlen_t slot = 0;
+  while (slot < n && VECTOR_ELT(d->groups, slot) != R_NilValue) slot++;
+  if (slot == n) {
+    SEXP grown = PROTECT(Rf_allocVector(VECSXP, n + 8));
+    for (R_xlen_t i = 0; i < n; i++) SET_VECTOR_ELT(grown, i, VECTOR_ELT(d->groups, i));
+    R_PreserveObject(grown);
+    if (d->groups != R_NilValue) R_ReleaseObject(d->groups);
+    d->groups = grown;
+    UNPROTECT(1);
+  }
+  SET_VECTOR_ELT(d->groups, slot, source);
+  return Rf_ScalarInteger((int) slot);
 }
 static void Xdr_UseGroup(SEXP ref, SEXP trans, pDevDesc dd) {
-  (void) ref; (void) trans; (void) dd;                       /* # nocov */
+  text_flush(dd);
+  xdrDesc *d = (xdrDesc *) dd->deviceSpecific;
+  if (TYPEOF(ref) != INTSXP || Rf_xlength(ref) != 1 || d->groups == R_NilValue) return;
+  int slot = INTEGER(ref)[0];
+  if (slot < 0 || slot >= Rf_xlength(d->groups)) return;
+  SEXP source = VECTOR_ELT(d->groups, slot);
+  if (source == R_NilValue) return;
+  if (trans != R_NilValue) {
+    const double *m = REAL(trans);
+    int identity = 1;
+    for (int i = 0; i < 9; i++)
+      if (fabs(m[i] - ((i % 4 == 0) ? 1.0 : 0.0)) > 1e-9) identity = 0;
+    if (!identity && !d->group_warned) {
+      Rf_warning("easeling: group transformations are not supported; "
+                 "group drawn without it");
+      d->group_warned = 1;
+    }
+  }
+  SEXP call = PROTECT(Rf_lang1(source));
+  Rf_eval(call, R_GlobalEnv);
+  UNPROTECT(1);
 }
 static void Xdr_ReleaseGroup(SEXP ref, pDevDesc dd) {
-  (void) ref; (void) dd;
-}
+  xdrDesc *d = (xdrDesc *) dd->deviceSpecific;
+  if (d->groups == R_NilValue) return;
+  if (ref == R_NilValue) {
+    for (R_xlen_t i = 0; i < Rf_xlength(d->groups); i++)
+      SET_VECTOR_ELT(d->groups, i, R_NilValue);
+    return;
+  }
+  /* grid only ever releases all groups at once */
+  if (TYPEOF(ref) != INTSXP || Rf_xlength(ref) != 1) return; /* # nocov start */
+  int slot = INTEGER(ref)[0];
+  if (slot >= 0 && slot < Rf_xlength(d->groups))
+    SET_VECTOR_ELT(d->groups, slot, R_NilValue);
+}                                                            /* # nocov end */
+/* paths declare capability "no", so the engine renders their fallbacks
+ and never reaches these */
+/* # nocov start */
 static void Xdr_Stroke(SEXP path, const pGEcontext gc, pDevDesc dd) {
   (void) path; (void) gc; (void) dd;                         /* # nocov */
 }
@@ -2127,7 +2237,7 @@ static void Xdr_Glyph(int n, int *glyphs, double *x, double *y,
                       pDevDesc dd) {
   text_flush(dd);
   xdrDesc *d = (xdrDesc *) dd->deviceSpecific;
-  if (d->capturing || n < 1) return;
+  if (d->capturing || n < 1 || !R_FINITE(size) || size <= 0.0) return;
   if (d->glyph_fun == NULL) {
     if (!d->glyph_warned_nosf) {
       Rf_warning("easeling: glyph-based text (e.g. marquee) requires the "
@@ -2141,41 +2251,137 @@ static void Xdr_Glyph(int n, int *glyphs, double *x, double *y,
   memcpy(INTEGER(ids), glyphs, (size_t) n * sizeof(int));
   SEXP file = PROTECT(Rf_mkString(R_GE_glyphFontFile(font)));
   SEXP index = PROTECT(Rf_ScalarInteger(R_GE_glyphFontIndex(font)));
-  SEXP call = PROTECT(Rf_lang4(d->glyph_fun, file, index, ids));
+  SEXP fsize = PROTECT(Rf_ScalarReal(size));
+  double weight = R_GE_glyphFontWeight(font);
+  int nvar = 0;
+#if R_GE_version >= 17
+  nvar = R_GE_glyphFontNumVar(font);
+#endif
+  SEXP vars = PROTECT(nvar > 0 ? Rf_allocVector(REALSXP, nvar) : R_NilValue);
+#if R_GE_version >= 17
+  if (nvar > 0) {
+    SEXP axes = PROTECT(Rf_allocVector(STRSXP, nvar));
+    for (int i = 0; i < nvar; i++) {
+      SET_STRING_ELT(axes, i, Rf_mkChar(R_GE_glyphFontVarAxis(font, i)));
+      REAL(vars)[i] = R_GE_glyphFontVarValue(font, i);
+      if (strcmp(R_GE_glyphFontVarAxis(font, i), "wght") == 0)
+        weight = R_GE_glyphFontVarValue(font, i);
+    }
+    Rf_setAttrib(vars, R_NamesSymbol, axes);
+    UNPROTECT(1);
+  }
+#endif
+  SEXP call = PROTECT(Rf_lang6(d->glyph_fun, file, index, ids, fsize, vars));
   int err = 0;
   SEXP chars = R_tryEvalSilent(call, R_GlobalEnv, &err);
   if (err || chars == NULL || TYPEOF(chars) != STRSXP ||
       Rf_xlength(chars) != n) {
-    UNPROTECT(4);
+    if (!d->glyph_warned_lookup) {
+      Rf_warning("easeling: the glyphs of font '%s' could not be looked up; "
+                 "glyphs dropped", R_GE_glyphFontFile(font));
+      d->glyph_warned_lookup = 1;
+    }
+    UNPROTECT(6);
     return;
   }
   PROTECT(chars);
+
+  /* marquee leaves family, weight and style to the font file */
+  SEXP finfo = Rf_getAttrib(chars, Rf_install("font"));
+  const char *family = R_GE_glyphFontFamily(font);
+  int style = R_GE_glyphFontStyle(font);
+  int italic = (style == R_GE_text_style_italic || style == R_GE_text_style_oblique);
+  if (TYPEOF(finfo) == VECSXP && Rf_xlength(finfo) == 3 &&
+      TYPEOF(VECTOR_ELT(finfo, 0)) == STRSXP && Rf_xlength(VECTOR_ELT(finfo, 0)) == 1 &&
+      STRING_ELT(VECTOR_ELT(finfo, 0), 0) != NA_STRING &&
+      TYPEOF(VECTOR_ELT(finfo, 1)) == REALSXP && Rf_xlength(VECTOR_ELT(finfo, 1)) == 1 &&
+      TYPEOF(VECTOR_ELT(finfo, 2)) == LGLSXP && Rf_xlength(VECTOR_ELT(finfo, 2)) == 1) {
+    if (family[0] == '\0')
+      family = Rf_translateCharUTF8(STRING_ELT(VECTOR_ELT(finfo, 0), 0));
+    if (!R_FINITE(weight) || weight <= 0.0) weight = REAL(VECTOR_ELT(finfo, 1))[0];
+    if (style == NA_INTEGER) italic = (LOGICAL(VECTOR_ELT(finfo, 2))[0] == TRUE);
+  }
+  if (!R_FINITE(weight)) weight = 400.0;
 
   R_GE_gcontext gc;
   memset(&gc, 0, sizeof(gc));
   gc.cex = 1.0;
   gc.ps = size;
   gc.col = colour;
-  double weight = R_GE_glyphFontWeight(font);
-  int italic = (R_GE_glyphFontStyle(font) != R_GE_text_style_normal);
+#if R_GE_version >= 13
+  gc.patternFill = R_NilValue;
+#endif
   gc.fontface = (weight >= 700.0) ? (italic ? 4 : 2) : (italic ? 3 : 1);
-  strncpy(gc.fontfamily, R_GE_glyphFontFamily(font),
-          sizeof(gc.fontfamily) - 1);
+  strncpy(gc.fontfamily, family, sizeof(gc.fontfamily) - 1);
 
   int unmapped = 0;
+  SEXP outline = Rf_getAttrib(chars, Rf_install("outline"));
+  int *drawn = (int *) (void *) R_alloc((size_t) n, sizeof(int));
+  memset(drawn, 0, (size_t) n * sizeof(int));
+  R_xlen_t np = (TYPEOF(outline) == VECSXP && Rf_xlength(outline) == 4)
+    ? Rf_xlength(VECTOR_ELT(outline, 0)) : 0;
+  if (np > 0 && R_FINITE(rot) &&
+      TYPEOF(VECTOR_ELT(outline, 0)) == INTSXP && TYPEOF(VECTOR_ELT(outline, 1)) == INTSXP &&
+      TYPEOF(VECTOR_ELT(outline, 2)) == REALSXP && TYPEOF(VECTOR_ELT(outline, 3)) == REALSXP &&
+      Rf_xlength(VECTOR_ELT(outline, 1)) == np && Rf_xlength(VECTOR_ELT(outline, 2)) == np &&
+      Rf_xlength(VECTOR_ELT(outline, 3)) == np) {
+    /* glyphs without a character (stretched delimiters, joining or
+     vertical forms) are filled outlines, one path per call; outline
+     points are y-up from the glyph origin. A glyph with any point that
+     is not finite is left out whole. */
+    const int *og = INTEGER(VECTOR_ELT(outline, 0));
+    const int *oc = INTEGER(VECTOR_ELT(outline, 1));
+    const double *ox = REAL(VECTOR_ELT(outline, 2));
+    const double *oy = REAL(VECTOR_ELT(outline, 3));
+    int *bad = (int *) (void *) R_alloc((size_t) n, sizeof(int));
+    for (int i = 0; i < n; i++) bad[i] = !R_FINITE(x[i]) || !R_FINITE(y[i]);
+    for (R_xlen_t k = 0; k < np; k++) {
+      if (og[k] < 1 || og[k] > n) continue;
+      if (!R_FINITE(ox[k]) || !R_FINITE(oy[k])) bad[og[k] - 1] = 1;
+    }
+    double *px = (double *) (void *) R_alloc((size_t) np, sizeof(double));
+    double *py = (double *) (void *) R_alloc((size_t) np, sizeof(double));
+    int *nper = (int *) (void *) R_alloc((size_t) np, sizeof(int));
+    int npoly = 0, m = 0, lastg = 0, lastc = 0;
+    double cr = cos(rot * M_PI / 180.0), sr = sin(rot * M_PI / 180.0);
+    for (R_xlen_t k = 0; k < np; k++) {
+      if (og[k] < 1 || og[k] > n || bad[og[k] - 1]) continue;
+      int gi = og[k] - 1;
+      drawn[gi] = 1;
+      if (m == 0 || og[k] != lastg || oc[k] != lastc) nper[npoly++] = 0;
+      lastg = og[k];
+      lastc = oc[k];
+      px[m] = x[gi] + ox[k] * cr - oy[k] * sr;
+      py[m] = y[gi] - (ox[k] * sr + oy[k] * cr);
+      nper[npoly - 1]++;
+      m++;
+    }
+    if (npoly > 0) {
+      R_GE_gcontext pc;
+      memset(&pc, 0, sizeof(pc));
+      pc.fill = colour;
+#if R_GE_version >= 13
+      pc.patternFill = R_NilValue;
+#endif
+      pc.col = R_TRANWHITE;
+      pc.lty = LTY_BLANK;
+      pc.lwd = 1.0;
+      Xdr_Path(px, py, npoly, nper, TRUE, &pc, dd);
+    }
+  }
   for (int i = 0; i < n; i++) {
     const char *ch = Rf_translateCharUTF8(STRING_ELT(chars, i));
-    if (ch[0] == '\0') { unmapped++; continue; }
+    if (ch[0] == '\0') { if (!drawn[i]) unmapped++; continue; }
     /* the engine already positioned every glyph; coalescing would hand
      that spacing back to the renderer */
     Xdr_TextImpl(x[i], y[i], ch, rot, 0.0, &gc, dd, 0);
   }
   if (unmapped && !d->glyph_warned_unmapped) {
-    Rf_warning("easeling: %d glyph(s) had no character mapping in the font "
-               "cmap and were dropped", unmapped);
+    Rf_warning("easeling: %d glyph(s) had neither a character mapping in "
+               "the font cmap nor an outline and were dropped", unmapped);
     d->glyph_warned_unmapped = 1;
   }
-  UNPROTECT(5);
+  UNPROTECT(7);
 }
 #endif
 
@@ -2229,6 +2435,7 @@ SEXP easeling_(SEXP path_, SEXP width_, SEXP height_, SEXP pointsize_,
     R_PreserveObject(xd->result_env);
   }
   mb_reserve(&xd->out, 0);
+  xd->groups = R_NilValue;
   xd->shape_id = 2; /* id 1 is the group */
   xd->page = 0;
   xd->clip_x0 = 0; xd->clip_y0 = 0;

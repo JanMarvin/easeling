@@ -1,7 +1,8 @@
 wsdr <- function(body, anchor = "twoCellAnchor", head = NULL) {
   if (is.null(head)) {
     head <- paste0(
-      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row>",
+      "<xdr:rowOff>0</xdr:rowOff></xdr:from>",
       "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
     )
   }
@@ -13,7 +14,8 @@ wsdr <- function(body, anchor = "twoCellAnchor", head = NULL) {
 
 xsp <- function(x, y, cx, cy, geom, props = "", body = "", attrs = "", style = "") {
   paste0(
-    "<xdr:sp><xdr:spPr><a:xfrm", attrs, "><a:off x=\"", x, "\" y=\"", y, "\"/><a:ext cx=\"", cx, "\" cy=\"", cy, "\"/></a:xfrm>",
+    "<xdr:sp><xdr:spPr><a:xfrm", attrs, "><a:off x=\"", x, "\" y=\"", y, "\"/>",
+    "<a:ext cx=\"", cx, "\" cy=\"", cy, "\"/></a:xfrm>",
     geom, props, "</xdr:spPr>", style, body, "</xdr:sp>"
   )
 }
@@ -49,7 +51,8 @@ test_that("custom paths, line styles, flips and fills are parsed", {
   sf <- "<a:solidFill><a:srgbClr val=\"336699\"/></a:solidFill>"
   radial <- function(ftr) {
     paste0(
-      "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst>",
+      "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>",
+      "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst>",
       "<a:path path=\"circle\">", ftr, "</a:path></a:gradFill>"
     )
   }
@@ -58,15 +61,22 @@ test_that("custom paths, line styles, flips and fills are parsed", {
     xsp(1000000, 0, 900000, 900000, prst("rect"), radial("<a:fillToRect l=\"30000\" t=\"40000\"/>"),
       body = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>x</a:t></a:r></a:p></xdr:txBody>"),
     xsp(2000000, 0, 900000, 900000, prst("rect"), radial("<a:fillToRect/>")),
-    xsp(0, 1000000, 900000, 900000, prst("rect"), lnx(paste0(sf, "<a:bevel/><a:prstDash val=\"dash\"/>"), " w=\"19050\" cap=\"flat\"")),
-    xsp(1000000, 1000000, 900000, 900000, prst("rect"), lnx(paste0(sf, "<a:miter lim=\"800000\"/><a:prstDash val=\"bogus\"/>"), " cap=\"sq\"")),
-    xsp(2000000, 1000000, 900000, 900000, prst("rect"), lnx("<a:miter/><a:custDash><a:ds d=\"200000\" sp=\"100000\"/></a:custDash><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"00FF00\"/></a:gs></a:gsLst></a:gradFill>")),
+    xsp(0, 1000000, 900000, 900000, prst("rect"),
+        lnx(paste0(sf, "<a:bevel/><a:prstDash val=\"dash\"/>"), " w=\"19050\" cap=\"flat\"")),
+    xsp(1000000, 1000000, 900000, 900000, prst("rect"),
+        lnx(paste0(sf, "<a:miter lim=\"800000\"/><a:prstDash val=\"bogus\"/>"), " cap=\"sq\"")),
+    xsp(2000000, 1000000, 900000, 900000, prst("rect"), lnx(paste0(
+      "<a:miter/><a:custDash><a:ds d=\"200000\" sp=\"100000\"/></a:custDash>",
+      "<a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"00FF00\"/></a:gs></a:gsLst></a:gradFill>"
+    ))),
     xsp(0, 2000000, 900000, 900000, prst("noSuchShape"), sf),
     xsp(1000000, 2000000, 900000, 900000, prst("ellipse"), sf, attrs = " flipH=\"1\""),
     xsp(2000000, 2000000, 900000, 900000, prst("straightConnector1"), lnx(sf)),
     xsp(0, 3000000, 900000, 900000, prst("rect"), lnx("<a:noFill/>")),
     "<xdr:sp><xdr:spPr/></xdr:sp>",
-    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1\" cy=\"1\"/></xdr:xfrm><a:graphic><a:graphicData><c:chart id=\"rId1\"/></a:graphicData></a:graphic></xdr:graphicFrame>"
+    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1\" cy=\"1\"/>",
+    "</xdr:xfrm><a:graphic><a:graphicData><c:chart id=\"rId1\"/></a:graphicData></a:graphic>",
+    "</xdr:graphicFrame>"
   )
   d <- read_xml(wsdr(body))
   types <- vapply(d$shapes, function(s) s$type, "")
@@ -90,7 +100,8 @@ test_that("pictures without a readable image get a frame and unsupported frames 
   expect_no_error(draw_it(frame))
   expect_error(read_xml(wsdr("<xdr:graphicFrame><xdr:xfrm/></xdr:graphicFrame>")), "no shapes")
   expect_error(
-    read_xml(wsdr(xsp(0, 0, 0, 0, prst("rect"), "<a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>"), anchor = "oneCellAnchor",
+    read_xml(wsdr(xsp(0, 0, 0, 0, prst("rect"), "<a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>"),
+                  anchor = "oneCellAnchor",
       head = "<xdr:from><xdr:col>0</xdr:col></xdr:from>")),
     "no shapes"
   )
@@ -99,7 +110,10 @@ test_that("pictures without a readable image get a frame and unsupported frames 
 
 test_that("all presets are drawn", {
   pids <- preset_ids
-  sf <- "<a:solidFill><a:srgbClr val=\"336699\"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:ln>"
+  sf <- paste0(
+          "<a:solidFill><a:srgbClr val=\"336699\"/></a:solidFill><a:ln><a:solidFill>",
+          "<a:srgbClr val=\"000000\"/></a:solidFill></a:ln>"
+        )
   body <- character()
   for (k in seq_along(pids)) {
     body <- c(body, xsp(((k - 1) %% 10) * 600000, ((k - 1) %/% 10) * 600000, 500000, 400000, prst(pids[k]), sf,
@@ -113,11 +127,13 @@ test_that("all presets are drawn", {
 test_that("text wrapping handles long words, nowrap and oversized equations", {
   tx <- function(txt, wrap = "square", sz = 1100) {
     paste0(
-      "<xdr:txBody><a:bodyPr wrap=\"", wrap, "\" lIns=\"0\" rIns=\"0\"/><a:p><a:r><a:rPr sz=\"", sz, "\"/><a:t>", txt, "</a:t></a:r></a:p></xdr:txBody>"
+      "<xdr:txBody><a:bodyPr wrap=\"", wrap, "\" lIns=\"0\" rIns=\"0\"/>",
+      "<a:p><a:r><a:rPr sz=\"", sz, "\"/><a:t>", txt, "</a:t></a:r></a:p></xdr:txBody>"
     )
   }
   math <- paste0(
-    "<xdr:txBody><a:bodyPr/><a:p><mc:AlternateContent><mc:Choice Requires=\"a14\"><a14:m><m:oMathPara><m:oMathParaPr><m:jc m:val=\"right\"/></m:oMathParaPr><m:oMath>",
+    "<xdr:txBody><a:bodyPr/><a:p><mc:AlternateContent><mc:Choice Requires=\"a14\"><a14:m>",
+    "<m:oMathPara><m:oMathParaPr><m:jc m:val=\"right\"/></m:oMathParaPr><m:oMath>",
     "<m:r><m:t>abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</m:t></m:r>",
     "</m:oMath></m:oMathPara></a14:m></mc:Choice></mc:AlternateContent></a:p></xdr:txBody>"
   )
@@ -141,10 +157,13 @@ test_that("equation elements are translated and plotted", {
     paste0("<m:sSubSup>", e(r("b")), "<m:sub>", r("i"), "</m:sub><m:sup>", r("2"), "</m:sup></m:sSubSup>"),
     paste0("<m:rad><m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/>", e(r("x")), "</m:rad>"),
     paste0("<m:rad><m:deg>", r("3"), "</m:deg>", e(r("y")), "</m:rad>"),
-    paste0("<m:nary><m:naryPr><m:chr m:val=\"", intToUtf8(0x2211), "\"/></m:naryPr><m:sub>", r("i=1"), "</m:sub><m:sup>", r("n"), "</m:sup>", e(r("i")), "</m:nary>"),
-    paste0("<m:nary><m:naryPr><m:chr m:val=\"", intToUtf8(0x220F), "\"/></m:naryPr><m:sub/><m:sup/>", e(r("k")), "</m:nary>"),
+    paste0("<m:nary><m:naryPr><m:chr m:val=\"", intToUtf8(0x2211), "\"/></m:naryPr>",
+           "<m:sub>", r("i=1"), "</m:sub><m:sup>", r("n"), "</m:sup>", e(r("i")), "</m:nary>"),
+    paste0("<m:nary><m:naryPr><m:chr m:val=\"", intToUtf8(0x220F), "\"/></m:naryPr><m:sub/><m:sup/>",
+           e(r("k")), "</m:nary>"),
     paste0("<m:nary><m:naryPr/><m:sub>", r("0"), "</m:sub><m:sup/>", e(r("f")), "</m:nary>"),
-    paste0("<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"\"/><m:sepChr m:val=\";\"/></m:dPr>", e(r("a")), e(r("b")), "</m:d>"),
+    paste0("<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"\"/><m:sepChr m:val=\";\"/>",
+           "</m:dPr>", e(r("a")), e(r("b")), "</m:d>"),
     paste0("<m:d>", e(r("a")), "</m:d>"),
     paste0("<m:func><m:fName>", r("sin"), "</m:fName>", e(r("x")), "</m:func>"),
     paste0("<m:acc><m:accPr><m:chr m:val=\"", intToUtf8(0x0304), "\"/></m:accPr>", e(r("x")), "</m:acc>"),
@@ -167,11 +186,15 @@ test_that("equation elements are translated and plotted", {
     )
   }
   body <- paste0(
-    xsp(0, 0, 3000000, 600000, prst("rect"), "", body = paste0("<xdr:txBody><a:bodyPr/>", para(paste(eqs, collapse = "")), "</xdr:txBody>")),
-    xsp(0, 700000, 3000000, 600000, prst("rect"), "", body = paste0("<xdr:txBody><a:bodyPr/>", para(eqs[1L], FALSE), "</xdr:txBody>")),
+    xsp(0, 0, 3000000, 600000, prst("rect"), "",
+        body = paste0("<xdr:txBody><a:bodyPr/>", para(paste(eqs, collapse = "")), "</xdr:txBody>")),
+    xsp(0, 700000, 3000000, 600000, prst("rect"), "",
+        body = paste0("<xdr:txBody><a:bodyPr/>", para(eqs[1L], FALSE), "</xdr:txBody>")),
     xsp(0, 1400000, 3000000, 600000, prst("rect"), "", body = paste0(
-      "<xdr:txBody><a:bodyPr/><a:p><mc:AlternateContent><mc:Choice Requires=\"a14\"><a14:m><m:oMathPara><m:oMath>", eqs[1L],
-      "</m:oMath></m:oMathPara></a14:m></mc:Choice></mc:AlternateContent><a:endParaRPr><a:rPr/></a:endParaRPr></a:p></xdr:txBody>"
+      "<xdr:txBody><a:bodyPr/><a:p><mc:AlternateContent><mc:Choice Requires=\"a14\"><a14:m>",
+      "<m:oMathPara><m:oMath>", eqs[1L],
+      "</m:oMath></m:oMathPara></a14:m></mc:Choice></mc:AlternateContent><a:endParaRPr>",
+      "<a:rPr/></a:endParaRPr></a:p></xdr:txBody>"
     ))
   )
   d <- read_xml(wsdr(body))
@@ -206,12 +229,14 @@ rels_xml <- function(...) {
 }
 
 rel1 <- function(id, type, target) {
-  paste0("<Relationship Id=\"", id, "\" Type=\"", if (grepl("^http", type)) type else paste0(rel_ns, type), "\" Target=\"", target, "\"/>")
+  paste0("<Relationship Id=\"", id, "\" Type=\"", if (grepl("^http", type)) type else paste0(rel_ns, type),
+         "\" Target=\"", target, "\"/>")
 }
 
 wbxml <- paste0(
   "<workbook xmlns=\"x\" xmlns:r=\"", sub("relationships/$", "relationships", rel_ns), "\">",
-  "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"T\" sheetId=\"2\" r:id=\"rId9\"/></sheets></workbook>"
+  "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/>",
+  "<sheet name=\"T\" sheetId=\"2\" r:id=\"rId9\"/></sheets></workbook>"
 )
 
 base_parts <- function(sheet = "<worksheet/>", theme = NULL) {
@@ -259,26 +284,33 @@ test_that("comments of both kinds are read, ordered and sized", {
   p[["xl/worksheets/_rels/sheet1.xml.rels"]] <- rels_xml(
     rel1("rId1", "comments", "../comments1.xml"),
     rel1("rId2", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
-    rel1("rId3", "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", "../threadedComments/threadedComment1.xml")
+    rel1("rId3", "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+         "../threadedComments/threadedComment1.xml")
   )
   p[["xl/comments1.xml"]] <- paste0(
     "<comments><authors><author>Bob &amp; Co</author><author>tc={1}</author></authors><commentList>",
     "<comment ref=\"C3\" authorId=\"0\"><text><t>plain &lt;text&gt;</t></text></comment>",
-    "<comment ref=\"A1\" authorId=\"0\"><text><r><rPr><b/><sz val=\"10\"/></rPr><t>Bob:\nhi\r\n</t></r><r><rPr/><t>run</t></r></text></comment>",
+    "<comment ref=\"A1\" authorId=\"0\"><text><r><rPr><b/><sz val=\"10\"/></rPr>",
+    "<t>Bob:\nhi\r\n</t></r><r><rPr/><t>run</t></r></text></comment>",
     "<comment ref=\"B2\" authorId=\"9\"><text><r><rPr><sz val=\"8\"/></rPr><t>x</t></r></text></comment>",
     "<comment ref=\"D4\" authorId=\"1\"><text><t>skipped</t></text></comment>",
     "</commentList></comments>"
   )
   p[["xl/drawings/vmlDrawing1.vml"]] <- paste0(
-    "<xml><v:shape style='position:absolute;width:200pt;height:100pt'><x:ClientData><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape>",
+    "<xml><v:shape style='position:absolute;width:200pt;height:100pt'><x:ClientData>",
+    "<x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape>",
     "<v:shape style='width:50pt'><x:ClientData><x:Row>1</x:Row><x:Column>1</x:Column></x:ClientData></v:shape>",
-    "<v:shape style='width:50pt;height:20pt'><x:ClientData><x:Row>5</x:Row><x:Column>5</x:Column></x:ClientData></v:shape>",
+    "<v:shape style='width:50pt;height:20pt'><x:ClientData><x:Row>5</x:Row>",
+    "<x:Column>5</x:Column></x:ClientData></v:shape>",
     "<v:shape style='width:50pt;height:20pt'></v:shape></xml>"
   )
   p[["xl/persons/person1.xml"]] <- "<personList><person displayName=\"Ann\" id=\"{P1}\"/></personList>"
   p[["xl/threadedComments/threadedComment1.xml"]] <- paste0(
-    "<ThreadedComments><threadedComment ref=\"E5\" dT=\"2024-01-02T10:20:30.00\" personId=\"{P1}\" id=\"{T1}\"><text>Hello &amp; bye</text></threadedComment>",
-    "<threadedComment ref=\"E5\" dT=\"2024-01-03T11:22:33.00\" personId=\"{P2}\" id=\"{T2}\" parentId=\"{T1}\"><text>reply</text></threadedComment></ThreadedComments>"
+    "<ThreadedComments>",
+    "<threadedComment ref=\"E5\" dT=\"2024-01-02T10:20:30.00\" personId=\"{P1}\" id=\"{T1}\">",
+    "<text>Hello &amp; bye</text></threadedComment>",
+    "<threadedComment ref=\"E5\" dT=\"2024-01-03T11:22:33.00\" personId=\"{P2}\" id=\"{T2}\" parentId=\"{T1}\">",
+    "<text>reply</text></threadedComment></ThreadedComments>"
   )
   xl <- mkxlsx(p)
   on.exit(unlink(xl))
@@ -295,7 +327,8 @@ test_that("a threaded part that is missing and an empty comment list are tolerat
   skip_if(Sys.which("zip") == "", "no zip program")
   p <- base_parts()
   p[["xl/worksheets/_rels/sheet1.xml.rels"]] <- rels_xml(
-    rel1("rId3", "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", "../threadedComments/none.xml"),
+    rel1("rId3", "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+         "../threadedComments/none.xml"),
     rel1("rId1", "comments", "../comments1.xml")
   )
   p[["xl/comments1.xml"]] <- "<comments><authors/><commentList/></comments>"
@@ -319,7 +352,11 @@ test_that("shapes without a transform take the anchor size from the sheet", {
     "<col min=\"1\" max=\"2\" width=\"12\"/><col min=\"40\" max=\"41\" width=\"5\"/><col width=\"3\"/></cols>",
     "<sheetData><row r=\"1\" ht=\"30\"/><row r=\"2\"/><row r=\"500\" ht=\"9\"/><row/></sheetData></worksheet>"
   )
-  plain <- "<xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm><a:prstGeom prst=\"rect\"/><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></xdr:spPr></xdr:sp>"
+  plain <- paste0(
+             "<xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>",
+             "</a:xfrm><a:prstGeom prst=\"rect\"/><a:solidFill><a:srgbClr val=\"FF0000\"/>",
+             "</a:solidFill></xdr:spPr></xdr:sp>"
+           )
   xl <- mkxlsx(drawing_parts(wsdr(plain), sheet))
   d <- easel_read(xl)
   unlink(xl)
@@ -354,13 +391,17 @@ test_that("pictures are cropped, flipped and skipped when unreadable", {
   on.exit(unlink(c(rgb, gray, ga, jp)))
   pic <- function(rid, xfrm = "", crop = "") {
     paste0(
-      "<xdr:pic><xdr:blipFill><a:blip embed=\"", rid, "\"/>", crop, "</xdr:blipFill><xdr:spPr>", xfrm, "</xdr:spPr></xdr:pic>"
+      "<xdr:pic><xdr:blipFill><a:blip embed=\"", rid, "\"/>", crop, "</xdr:blipFill>",
+      "<xdr:spPr>", xfrm, "</xdr:spPr></xdr:pic>"
     )
   }
-  xf <- function(attrs) paste0("<a:xfrm", attrs, "><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"600000\"/></a:xfrm>")
+  xf <- function(attrs) {
+    paste0("<a:xfrm", attrs, "><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"600000\"/></a:xfrm>")
+  }
   body <- paste0(
     pic("rId1", xf(" flipH=\"1\" flipV=\"1\""), "<a:srcRect l=\"10000\" t=\"20000\" r=\"5000\"/>"),
-    pic("rId2", xf("")), pic("rId3", xf(" rot=\"600000\"")), pic("rId4"), pic("rId5", xf("")), pic("rId6", xf("")), pic("rId7", xf("")), pic("rId8", xf(""))
+    pic("rId2", xf("")), pic("rId3", xf(" rot=\"600000\"")), pic("rId4"), pic("rId5", xf("")),
+    pic("rId6", xf("")), pic("rId7", xf("")), pic("rId8", xf(""))
   )
   dr <- rels_xml(
     rel1("rId1", "image", "../media/a.png"), rel1("rId2", "image", "../media/b.png"),
@@ -399,20 +440,24 @@ test_that("slicer variants are resolved or fall back to nothing", {
   frame <- function(name, cx = 1828800, cy = 2524125) {
     paste0(
       "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"", cx, "\" cy=\"", cy, "\"/></xdr:xfrm>",
-      "<a:graphic><a:graphicData uri=\"s\"><sle:slicer name=\"", name, "\"/></a:graphicData></a:graphic></xdr:graphicFrame>"
+      "<a:graphic><a:graphicData uri=\"s\"><sle:slicer name=\"", name, "\"/></a:graphicData>",
+      "</a:graphic></xdr:graphicFrame>"
     )
   }
   oneanchor <- function(body) {
     wsdr(body, "oneCellAnchor", paste0(
-      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row>",
+      "<xdr:rowOff>0</xdr:rowOff></xdr:from>",
       "<xdr:ext cx=\"1828800\" cy=\"2524125\"/>"
     ))
   }
   pivot <- function(extra_item = "") {
     paste0(
       "<pivotCacheDefinition><cacheFields><cacheField name=\"Other\"><sharedItems/></cacheField>",
-      "<cacheField name=\"Fruit\"><sharedItems><s v=\"apple\"/><n v=\"3\"/><s/><s v=\"pear\"/></sharedItems></cacheField></cacheFields>",
-      "<extLst><ext><x14:pivotCacheDefinition pivotCacheId=\"7\"/></ext></extLst>", extra_item, "</pivotCacheDefinition>"
+      "<cacheField name=\"Fruit\"><sharedItems><s v=\"apple\"/><n v=\"3\"/><s/>",
+      "<s v=\"pear\"/></sharedItems></cacheField></cacheFields>",
+      "<extLst><ext><x14:pivotCacheDefinition pivotCacheId=\"7\"/></ext></extLst>", extra_item,
+      "</pivotCacheDefinition>"
     )
   }
   extra <- list(
@@ -423,25 +468,36 @@ test_that("slicer variants are resolved or fall back to nothing", {
       "<slicer name=\"NoLabels\" cache=\"Slicer_NL\"/></slicers>"
     ),
     "xl/slicerCaches/slicerCache1.xml" = paste0(
-      "<slicerCacheDefinition name=\"Slicer_Other\" sourceName=\"Other\"><data><tabular pivotCacheId=\"7\"><items count=\"1\"><i x=\"0\"/></items></tabular></data></slicerCacheDefinition>"
+      "<slicerCacheDefinition name=\"Slicer_Other\" sourceName=\"Other\"><data>",
+      "<tabular pivotCacheId=\"7\"><items count=\"1\"><i x=\"0\"/></items></tabular></data>",
+      "</slicerCacheDefinition>"
     ),
     "xl/slicerCaches/slicerCache2.xml" = paste0(
       "<slicerCacheDefinition name=\"Slicer_Fruit\" sourceName=\"Fruit\"><data><tabular pivotCacheId=\"7\">",
-      "<items count=\"5\"><i x=\"0\" s=\"1\"/><i x=\"1\"/><i x=\"2\" s=\"1\"/><i x=\"3\"/><i x=\"40\"/></items></tabular></data></slicerCacheDefinition>"
+      "<items count=\"5\"><i x=\"0\" s=\"1\"/><i x=\"1\"/><i x=\"2\" s=\"1\"/><i x=\"3\"/>",
+      "<i x=\"40\"/></items></tabular></data></slicerCacheDefinition>"
     ),
     "xl/slicerCaches/slicerCache3.xml" = paste0(
-      "<slicerCacheDefinition name=\"Slicer_NP\" sourceName=\"Fruit\"><data><tabular pivotCacheId=\"99\"><items count=\"1\"><i x=\"0\"/></items></tabular></data></slicerCacheDefinition>"
+      "<slicerCacheDefinition name=\"Slicer_NP\" sourceName=\"Fruit\"><data>",
+      "<tabular pivotCacheId=\"99\"><items count=\"1\"><i x=\"0\"/></items></tabular></data>",
+      "</slicerCacheDefinition>"
     ),
     "xl/slicerCaches/slicerCache4.xml" = paste0(
-      "<slicerCacheDefinition name=\"Slicer_NL\" sourceName=\"Missing\"><data><tabular pivotCacheId=\"7\"><items count=\"1\"><i x=\"0\"/></items></tabular></data></slicerCacheDefinition>"
+      "<slicerCacheDefinition name=\"Slicer_NL\" sourceName=\"Missing\"><data>",
+      "<tabular pivotCacheId=\"7\"><items count=\"1\"><i x=\"0\"/></items></tabular></data>",
+      "</slicerCacheDefinition>"
     ),
     "xl/pivotCache/pivotCacheDefinition1.xml" = pivot(),
-    "xl/pivotCache/pivotCacheDefinition2.xml" = "<pivotCacheDefinition><extLst><ext><x14:pivotCacheDefinition pivotCacheId=\"5\"/></ext></extLst></pivotCacheDefinition>"
+    "xl/pivotCache/pivotCacheDefinition2.xml" = paste0(
+      "<pivotCacheDefinition><extLst><ext><x14:pivotCacheDefinition pivotCacheId=\"5\"/>",
+      "</ext></extLst></pivotCacheDefinition>"
+    )
   )
   theme <- paste0(
     "<a:theme xmlns:a=\"y\"><a:clrScheme><a:accent1><a:srgbClr val=\"ff0000\"/></a:accent1></a:clrScheme></a:theme>"
   )
-  body <- paste0(frame("Fruit"), frame("Unknown"), frame("Nocache"), frame("NoPivot"), frame("NoLabels"), frame("Fruit", 1828800, 400000))
+  body <- paste0(frame("Fruit"), frame("Unknown"), frame("Nocache"), frame("NoPivot"), frame("NoLabels"),
+                 frame("Fruit", 1828800, 400000))
   xl <- mkxlsx(drawing_parts(oneanchor(body), extra = extra, theme = theme))
   on.exit(unlink(xl))
   d <- easel_read(xl)
@@ -452,7 +508,11 @@ test_that("slicer variants are resolved or fall back to nothing", {
   expect_no_error(draw_it(d))
 
   nf <- wsdr(
-    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData><sle:slicer name=\"Fruit\"/></a:graphicData></a:graphic></xdr:graphicFrame>",
+    paste0(
+      "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>",
+      "</xdr:xfrm><a:graphic><a:graphicData><sle:slicer name=\"Fruit\"/></a:graphicData>",
+      "</a:graphic></xdr:graphicFrame>"
+    ),
     "oneCellAnchor", "<xdr:from><xdr:col>0</xdr:col></xdr:from>"
   )
   xl2 <- mkxlsx(drawing_parts(nf, extra = extra))
@@ -509,17 +569,26 @@ test_that("odd structure in drawings is tolerated", {
   body <- paste0(
     xsp(0, 0, 400000, 400000, prst("rect"), mods),
     xsp(500000, 0, 400000, 400000, prst("rect"), "<a:solidFill/>", body = paste0(
-      "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></a:rPr><a:t></a:t></a:r>",
+      "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"112233\"/>",
+      "</a:solidFill></a:rPr><a:t></a:t></a:r>",
       "<a:r><a:t>t</a:t></a:r></a:p></xdr:txBody>"
     )),
-    xsp(1000000, 0, 400000, 400000, prst("rect"), clr("<a:sysClr val=\"windowText\" lastClr=\"010203\"/>"), body = paste0(
-      "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val=\"accent9\"/></a:solidFill></a:rPr><a:t>unseen</a:t></a:r></a:p></xdr:txBody>"
+    xsp(1000000, 0, 400000, 400000, prst("rect"), clr("<a:sysClr val=\"windowText\" lastClr=\"010203\"/>"),
+        body = paste0(
+      "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val=\"accent9\"/>",
+      "</a:solidFill></a:rPr><a:t>unseen</a:t></a:r></a:p></xdr:txBody>"
     )),
     xsp(1500000, 0, 400000, 400000, prst("rect"), clr("<a:schemeClr val=\"accent9\"/>")),
-    xsp(2000000, 0, 400000, 400000, "<a:custGeom><a:pathLst><a:path><a:moveTo><a:pt x=\"1\" y=\"1\"/></a:moveTo></a:path></a:pathLst></a:custGeom>",
+    xsp(2000000, 0, 400000, 400000, paste0(
+                                      "<a:custGeom><a:pathLst><a:path><a:moveTo>",
+                                      "<a:pt x=\"1\" y=\"1\"/></a:moveTo></a:path></a:pathLst>",
+                                      "</a:custGeom>"
+                                    ),
       "<a:ln><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:ln>"),
     paste0(
-      "<xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x=\"0\" y=\"1000000\"/><a:ext cx=\"500000\" cy=\"500000\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></xdr:grpSpPr>",
+      "<xdr:grpSp><xdr:grpSpPr><a:xfrm><a:off x=\"0\" y=\"1000000\"/>",
+      "<a:ext cx=\"500000\" cy=\"500000\"/><a:chOff x=\"0\" y=\"0\"/>",
+      "<a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></xdr:grpSpPr>",
       xsp(0, 0, 100, 100, prst("rect"), clr("<a:srgbClr val=\"FF00FF\"/>")), "</xdr:grpSp>"
     )
   )
@@ -527,16 +596,19 @@ test_that("odd structure in drawings is tolerated", {
   expect_no_error(draw_it(d))
 
   choice <- paste0(
-    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\" xmlns:mc=\"z\"><mc:AlternateContent><mc:Choice Requires=\"x\"><xdr:twoCellAnchor>",
+    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\" xmlns:mc=\"z\"><mc:AlternateContent>",
+    "<mc:Choice Requires=\"x\"><xdr:twoCellAnchor>",
     "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
     "<xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>",
     xsp(0, 0, 100, 100, prst("rect"), clr("<a:srgbClr val=\"FF0000\"/>")),
-    "</xdr:twoCellAnchor></mc:Choice><mc:Fallback><xdr:twoCellAnchor><xdr:sp/></xdr:twoCellAnchor></mc:Fallback></mc:AlternateContent></xdr:wsDr>"
+    "</xdr:twoCellAnchor></mc:Choice><mc:Fallback><xdr:twoCellAnchor><xdr:sp/>",
+    "</xdr:twoCellAnchor></mc:Fallback></mc:AlternateContent></xdr:wsDr>"
   )
   expect_length(read_xml(choice)$shapes, 1L)
 
   inner <- paste0(
-    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\" xmlns:mc=\"z\"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col></xdr:from><xdr:ext cx=\"100\" cy=\"100\"/>",
+    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\" xmlns:mc=\"z\"><xdr:oneCellAnchor><xdr:from>",
+    "<xdr:col>0</xdr:col></xdr:from><xdr:ext cx=\"100\" cy=\"100\"/>",
     "<mc:AlternateContent><mc:Choice Requires=\"x\"><xdr:sp/></mc:Choice><mc:Fallback>",
     xsp(0, 0, 100, 100, prst("rect"), clr("<a:srgbClr val=\"00FF00\"/>")),
     "</mc:Fallback></mc:AlternateContent></xdr:oneCellAnchor></xdr:wsDr>"
@@ -545,8 +617,12 @@ test_that("odd structure in drawings is tolerated", {
 
   one <- wsdr(paste0(
     xsp(0, 0, 10, 10, prst("rect"), clr("<a:srgbClr val=\"FF0000\"/>")),
-    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9\" cy=\"9\"/></xdr:xfrm><a:graphic><a:graphicData><c:chart/></a:graphicData></a:graphic></xdr:graphicFrame>",
-    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9\" cy=\"9\"/></xdr:xfrm><a:graphic><a:graphicData><c:chart id=\"rId77\"/></a:graphicData></a:graphic></xdr:graphicFrame>"
+    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9\" cy=\"9\"/>",
+    "</xdr:xfrm><a:graphic><a:graphicData><c:chart/></a:graphicData></a:graphic>",
+    "</xdr:graphicFrame>",
+    "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9\" cy=\"9\"/>",
+    "</xdr:xfrm><a:graphic><a:graphicData><c:chart id=\"rId77\"/></a:graphicData></a:graphic>",
+    "</xdr:graphicFrame>"
   ))
   xl <- mkxlsx(drawing_parts(one, drels = NULL))
   expect_length(easel_read(xl)$shapes, 1L)
@@ -569,8 +645,10 @@ test_that("all = TRUE reads every drawing and comment and plots them together", 
   bad <- "<xdr:sp><xdr:spPr/></xdr:sp>"
   anchor <- function(body) {
     paste0(
-      "<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
-      "<xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>", body, "</xdr:twoCellAnchor>"
+      "<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>",
+      "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+      "<xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>",
+      "<xdr:rowOff>0</xdr:rowOff></xdr:to>", body, "</xdr:twoCellAnchor>"
     )
   }
   dr <- paste0("<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\">", anchor(good), anchor(bad), anchor(good), "</xdr:wsDr>")
@@ -596,23 +674,33 @@ test_that("diagrams are drawn from their stored shapes", {
   skip_if(Sys.which("zip") == "", "no zip program")
   frame <- function(dm) {
     paste0(
-      "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData>",
+      "<xdr:graphicFrame><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>",
+      "</xdr:xfrm><a:graphic><a:graphicData>",
       "<dgm:relIds r:dm=\"", dm, "\"/></a:graphicData></a:graphic></xdr:graphicFrame>"
     )
   }
   oneanchor <- function(body) {
     wsdr(body, "oneCellAnchor", paste0(
-      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row>",
+      "<xdr:rowOff>0</xdr:rowOff></xdr:from>",
       "<xdr:ext cx=\"3000000\" cy=\"1000000\"/>"
     ))
   }
   dsp <- paste0(
-    "<dsp:drawing xmlns:dsp=\"d\" xmlns:a=\"y\"><dsp:spTree><dsp:sp><dsp:spPr><a:xfrm><a:off x=\"100\" y=\"100\"/><a:ext cx=\"900000\" cy=\"600000\"/></a:xfrm>",
-    "<a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"156082\"/></a:solidFill></dsp:spPr>",
-    "<dsp:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:rPr><a:t>step</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>"
+    "<dsp:drawing xmlns:dsp=\"d\" xmlns:a=\"y\"><dsp:spTree><dsp:sp><dsp:spPr><a:xfrm>",
+    "<a:off x=\"100\" y=\"100\"/><a:ext cx=\"900000\" cy=\"600000\"/></a:xfrm>",
+    "<a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill>",
+    "<a:srgbClr val=\"156082\"/></a:solidFill></dsp:spPr>",
+    "<dsp:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/>",
+    "</a:solidFill></a:rPr><a:t>step</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree>",
+    "</dsp:drawing>"
   )
   extra <- list(
-    "xl/diagrams/data1.xml" = "<dgm:dataModel xmlns:dgm=\"g\"><dgm:extLst><a:ext><dsp:dataModelExt relId=\"rId5\"/></a:ext></dgm:extLst></dgm:dataModel>",
+    "xl/diagrams/data1.xml" = paste0(
+                                "<dgm:dataModel xmlns:dgm=\"g\"><dgm:extLst><a:ext>",
+                                "<dsp:dataModelExt relId=\"rId5\"/></a:ext></dgm:extLst>",
+                                "</dgm:dataModel>"
+                              ),
     "xl/diagrams/data2.xml" = "<dgm:dataModel/>",
     "xl/diagrams/drawing1.xml" = dsp
   )
@@ -682,7 +770,8 @@ test_that("binary workbooks are read, including the sheet geometry", {
   expect_error(easel_read(xl, sheet = 0L), "sheet not found")
   expect_error(easel_read(xl, what = "comments"), "binary workbook")
 
-  parts[["xl/worksheets/sheet1.bin"]] <- c(brt(485L, c(u32(2560L), u16(8L), u16(300L), u16(0L))), sheetbin[-seq_len(13L)])
+  parts[["xl/worksheets/sheet1.bin"]] <- c(brt(485L, c(u32(2560L), u16(8L), u16(300L), u16(0L))),
+                                           sheetbin[-seq_len(13L)])
   xl2 <- mkxlsx(parts, ".xlsb")
   on.exit(unlink(xl2), add = TRUE)
   expect_gt(easel_read(xl2)$width, 0)
@@ -806,7 +895,8 @@ test_that("custom geometry resolves shape guides", {
     g16 = "sat2 100 0 1", g17 = "sin 100 cd4", g18 = "sqrt 16", g19 = "sqrt -4", g20 = "tan 100 cd8",
     g21 = "val adj"
   )
-  want <- c(635000, 1905000, 635000, 1270000, 0, 635000, 2700000, 100, -100, 2, 1, 5, 3, 0, 2, 100, 100, 4, 0, 100, 50000)
+  want <- c(635000, 1905000, 635000, 1270000, 0, 635000, 2700000, 100, -100, 2, 1, 5, 3, 0, 2,
+            100, 100, 4, 0, 100, 50000)
   pt <- function(op, x, y = "t") paste0("<a:", op, "><a:pt x=\"", x, "\" y=\"", y, "\"/></a:", op, ">")
   cust <- paste0(
     "<a:custGeom><a:avLst>", gd("adj", "val 50000"), "</a:avLst><a:gdLst>",
@@ -821,5 +911,19 @@ test_that("custom geometry resolves shape guides", {
   ring <- d$shapes[[1L]]$rings[[1L]]
   expect_equal(ring$x, (c(0, want, 1270000) - min(want)) / 12700)
   expect_equal(tail(ring$y, 1L) - ring$y[1L], 200)
+  expect_no_error(draw_it(d))
+})
+
+test_that("unreadable numbers and colors are reported instead of breaking the redraw", {
+  sf <- function(v) paste0("<a:solidFill><a:srgbClr val=\"", v, "\"/></a:solidFill>")
+  body <- paste0(
+    xsp(0, 0, 900000, 900000, prst("rect"), sf("FF00ZZ")),
+    xsp(0, 0, 900000, 900000, prst("rect"), sf("F00")),
+    xsp("x1", 0, 900000, 900000, prst("rect"), sf("336699")),
+    xsp(1000000, 0, 900000, 900000, prst("rect"), sf("336699"))
+  )
+  expect_warning(d <- read_xml(wsdr(body)), "could not be read")
+  expect_length(d$shapes, 1L)
+  expect_identical(d$shapes[[1L]]$fill, "#336699")
   expect_no_error(draw_it(d))
 })

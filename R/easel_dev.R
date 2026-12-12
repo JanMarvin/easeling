@@ -4,17 +4,13 @@
 #' shapes, suitable for `openxlsx2::wb_add_drawing(xml = file)`. No
 #' dependency on Cairo, FreeType, fontconfig, or xml2.
 #'
+#' @param file Path of the XML file to write. Defaults to a temp file.
+#'   For a plain string instead of a file, see [easel_xml()].
 #' @param width,height Device size, in `units`.
 #' @param units Unit for `width` and `height`: `"in"` (default), `"cm"`,
 #'   `"mm"` or `"px"`. Pixels are 96 per inch, the value spreadsheet
 #'   applications use. Ignored when `dims` is given, since a cell region
 #'   already fixes the size.
-#' @param bg Background color drawn behind the plot. The default, `NA`,
-#'   leaves the drawing transparent so the sheet shows through.
-#' @param symbolfamily Typeface asked for on plotmath symbols. The glyphs
-#'   are written as Unicode either way, so this only matters when
-#'   `fontname` lacks them: `"Cambria Math"` is the usual choice on
-#'   Windows. Empty (the default) keeps symbols in `fontname`.
 #' @param pointsize Default font pointsize.
 #' @param fontname Default font typeface (matches `openxlsx2::wb_add_font()`'s
 #'   `name` argument), e.g. `"Calibri"`, `"Arial"`. Used whenever R itself
@@ -24,8 +20,16 @@
 #'   actual font name (e.g. `par(family = "Georgia")` or
 #'   `theme_minimal(base_family = "Georgia")`), that takes priority over
 #'   this default.
-#' @param file Path of the XML file to write. Defaults to a temp file.
-#'   For a plain string instead of a file, see [easel_xml()].
+#' @param bg Background color drawn behind the plot. The default, `NA`,
+#'   leaves the drawing transparent so the sheet shows through.
+#' @param symbolfamily Typeface asked for on plotmath symbols. The glyphs
+#'   are written as Unicode either way, so this only matters when
+#'   `fontname` lacks them: `"Cambria Math"` is the usual choice on
+#'   Windows. Empty (the default) keeps symbols in `fontname`.
+#' @param underline,strikeout Apply underline/strikeout to all text on this
+#'   device. Unlike `fontname`, these have no per-call R equivalent (base
+#'   graphics has no underline/strikeout concept), so they're a device-wide
+#'   setting.
 #' @param dims Optionally, a cell range such as `"A1:G15"`. If given,
 #'   `width` and `height` are ignored and computed from the region via
 #'   [easel_size()], so the plot fills that region exactly when later
@@ -33,6 +37,14 @@
 #' @param wb,sheet Passed to [easel_size()] when `dims` is given: the
 #'   `openxlsx2` workbook (and sheet, by name or index) to read actual column
 #'   widths and row heights from.
+#' @param text_voff Vertical text calibration in em: text boxes are
+#'   center-anchored, and the baseline is placed `text_voff` em below the
+#'   box center. The default `0.35` was calibrated against Excel's line
+#'   layout for Calibri; LibreOffice's optimum is around 0.24, so text there
+#'   sits ~0.1 em low. Increase to shift rendered text up, decrease to shift
+#'   it down, if your spreadsheet application's line layout places it
+#'   visibly off; see
+#'   `system.file("examples", "calibrate_text.R", package = "easeling")`.
 #' @param metrics Font metrics used for text layout (string widths,
 #'   vertical centering, margins). `NULL` (default): use real metrics for
 #'   `fontname` via the `systemfonts` package when it is installed,
@@ -52,18 +64,16 @@
 #'   Roman), point `systemfonts` at the actual file with
 #'   `systemfonts::register_font("Calibri", plain = "calibri.ttf")` before
 #'   opening the device, or pass the numbers in `metrics` yourself.
-#' @param text_voff Vertical text calibration in em: text boxes are
-#'   center-anchored, and the baseline is placed `text_voff` em below the
-#'   box center. The default `0.35` was calibrated against Excel's line layout for
-#'   Calibri; LibreOffice's optimum is around 0.24, so text there sits
-#'   ~0.1 em low. Increase to shift rendered text up,
-#'   decrease to shift it down, if your spreadsheet application's line
-#'   layout places it visibly off; see
-#'   `system.file("examples", "calibrate_text.R", package = "easeling")`.
-#' @param underline,strikeout Apply underline/strikeout to all text on this
-#'   device. Unlike `fontname`, these have no per-call R equivalent (base
-#'   graphics has no underline/strikeout concept), so they're a device-wide
-#'   setting.
+#'
+#' @details
+#' Text drawn glyph by glyph (R >= 4.3, as marquee does) needs the
+#' systemfonts package. Each glyph becomes its own text run in the font
+#' the glyph came from; glyphs without a character of their own, such as
+#' stretched brackets in equations or joined and vertical forms, are drawn
+#' as filled outlines (systemfonts >= 1.3.0, otherwise they are dropped with
+#' a warning). Font variations other than weight have no
+#' DrawingML equivalent. Groups are drawn where they are used; compositing
+#' operators and group transformations are not supported.
 #'
 #' @return The output file path, invisibly.
 #'
@@ -321,26 +331,62 @@ font_match <- function(fontname) {
 .glyph_cache <- new.env(parent = emptyenv())
 
 # Map font-internal glyph ids back to characters using the font's cmap,
-# queried through systemfonts over a broad candidate set. Unknown ids map
-# to "". Called from C during glyph rendering (R >= 4.3).
-glyph_chars <- function(file, index, ids) {
+# queried through systemfonts, first over the common blocks and, once ids
+# stay unknown, over the rest of the font. Ids without a character map to
+# "" and come back as outlines (attribute "outline") with the font's family,
+# weight and style (attribute "font"). Called from C during glyph rendering
+# (R >= 4.3).
+glyph_chars <- function(file, index, ids, size = 12, variation = NULL) {
   key <- paste0(file, "#", index)
-  map <- .glyph_cache[[key]]
-  if (is.null(map)) {
+  entry <- .glyph_cache[[key]]
+  if (is.null(entry)) {
     cand <- c(32:126, 160:383, 913:1023, 1024:1279, 8192:8303, 8352:8399,
               8592:8703, 8704:8959)
     chars <- intToUtf8(cand, multiple = TRUE)
     gi <- tryCatch(
       systemfonts::glyph_info(chars, path = file, index = index),
-      error = function(e) NULL                                  # nocov
+      error = function(e) NULL
     )
-    if (is.null(gi)) return(character(length(ids)))             # nocov
+    if (is.null(gi)) return(character(length(ids)))
     keep <- !is.na(gi$index) & gi$index > 0 & !duplicated(gi$index)
     map <- chars[keep]
     names(map) <- gi$index[keep]
-    .glyph_cache[[key]] <- map
+    fi <- systemfonts::font_info(path = file, index = index)
+    weights <- c(thin = 100, ultralight = 200, light = 300, normal = 400, medium = 500,
+                 semibold = 600, bold = 700, ultrabold = 800, heavy = 900)
+    weight <- unname(weights[as.character(fi$weight[1L])])
+    entry <- list(map = map, cand = cand, full = FALSE,
+                  font = list(fi$family[1L], weight, isTRUE(fi$italic[1L])))
   }
-  out <- unname(map[as.character(ids)])
+  out <- unname(entry$map[as.character(ids)])
+  if (anyNA(out) && !entry$full) {
+    rest <- setdiff(c(32:55295, 57344:65533, 119808:120831), entry$cand)
+    chars <- intToUtf8(rest, multiple = TRUE)
+    gi <- systemfonts::glyph_info(chars, path = file, index = index)
+    keep <- !is.na(gi$index) & gi$index > 0 & !duplicated(gi$index) &
+      !as.character(gi$index) %in% names(entry$map)
+    more <- chars[keep]
+    names(more) <- gi$index[keep]
+    entry$map <- c(entry$map, more)
+    entry$full <- TRUE
+    out <- unname(entry$map[as.character(ids)])
+  }
+  .glyph_cache[[key]] <- entry
   out[is.na(out)] <- ""
+  attr(out, "font") <- entry$font
+  miss <- which(!nzchar(out))
+  # outlines need systemfonts >= 1.3.0, otherwise the device drops these
+  # glyphs with a warning; looked up by name, so that the package checks
+  # also pass with older systemfonts
+  if (length(miss) && utils::packageVersion("systemfonts") >= "1.3.0") {
+    font_variation <- getExportedValue("systemfonts", "font_variation")
+    glyph_outline <- getExportedValue("systemfonts", "glyph_outline")
+    ol <- glyph_outline(ids[miss], path = file, index = index, size = size,
+                        variation = do.call(font_variation, as.list(variation)))
+    if (nrow(ol)) {
+      attr(out, "outline") <- list(as.integer(miss[ol$glyph]), as.integer(ol$contour),
+                                   as.double(ol$x), as.double(ol$y))
+    }
+  }
   out
 }

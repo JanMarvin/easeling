@@ -51,11 +51,14 @@ test_that("easel_read handles a group with an offset child space and rotation", 
     "<a:chOff x=\"1000000\" y=\"2000000\"/><a:chExt cx=\"2540000\" cy=\"1270000\"/></a:xfrm></xdr:grpSpPr>",
     "<xdr:sp><xdr:spPr><a:xfrm><a:off x=\"1000000\" y=\"2000000\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm>",
     "<a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"ff0000\"/></a:solidFill>",
-    "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"0000ff\"/></a:solidFill><a:prstDash val=\"dash\"/></a:ln></xdr:spPr></xdr:sp>",
-    "<xdr:sp><xdr:spPr><a:xfrm rot=\"5400000\"><a:off x=\"2270000\" y=\"2635000\"/><a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm>",
+    "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"0000ff\"/></a:solidFill>",
+    "<a:prstDash val=\"dash\"/></a:ln></xdr:spPr></xdr:sp>",
+    "<xdr:sp><xdr:spPr><a:xfrm rot=\"5400000\"><a:off x=\"2270000\" y=\"2635000\"/>",
+    "<a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm>",
     "<a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom><a:noFill/><a:ln w=\"0\"><a:noFill/></a:ln></xdr:spPr>",
     "<xdr:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\" anchor=\"ctr\"/>",
-    "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr sz=\"1000\" b=\"1\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr>",
+    "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr sz=\"1000\" b=\"1\"><a:solidFill>",
+    "<a:srgbClr val=\"000000\"/></a:solidFill></a:rPr>",
     "<a:t>a &amp; b</a:t></a:r></a:p></xdr:txBody></xdr:sp>",
     "</xdr:grpSp></xdr:twoCellAnchor></xdr:wsDr>"
   )
@@ -107,7 +110,8 @@ test_that("easel_read reads a drawing from a workbook", {
 test_that("easel_read picks the requested anchor", {
   one <- function(label) {
     paste0(
-      "<xdr:oneCellAnchor><xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"127000\" cy=\"127000\"/></a:xfrm>",
+      "<xdr:oneCellAnchor><xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/>",
+      "<a:ext cx=\"127000\" cy=\"127000\"/></a:xfrm>",
       "<a:prstGeom prst=\"rect\"/><a:noFill/><a:ln><a:solidFill><a:srgbClr val=\"", label, "\"/></a:solidFill></a:ln>",
       "</xdr:spPr></xdr:sp></xdr:oneCellAnchor>"
     )
@@ -123,11 +127,13 @@ test_that("easel_read picks the requested anchor", {
 
 test_that("easel_read uses the anchor when a shape has no transform, and reads presets and styles", {
   xml <- paste0(
-    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>",
+    "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\"><xdr:oneCellAnchor><xdr:from>",
+    "<xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>",
     "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx=\"1270000\" cy=\"635000\"/>",
     "<xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>",
     "<a:prstGeom prst=\"diamond\"><a:avLst/></a:prstGeom></xdr:spPr>",
-    "<xdr:style><a:lnRef idx=\"2\"><a:srgbClr val=\"102030\"/></a:lnRef><a:fillRef idx=\"1\"><a:srgbClr val=\"405060\"/></a:fillRef>",
+    "<xdr:style><a:lnRef idx=\"2\"><a:srgbClr val=\"102030\"/></a:lnRef><a:fillRef idx=\"1\">",
+    "<a:srgbClr val=\"405060\"/></a:fillRef>",
     "<a:effectRef idx=\"0\"/><a:fontRef idx=\"minor\"><a:srgbClr val=\"FFFFFF\"/></a:fontRef></xdr:style>",
     "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr sz=\"1000\"/><a:t>x</a:t></a:r></a:p></xdr:txBody></xdr:sp>",
     "</xdr:oneCellAnchor></xdr:wsDr>"
@@ -251,7 +257,8 @@ test_that("notes and threaded comments are read as boxes", {
 test_that("a pivot slicer is drawn with its selection", {
   skip_if(Sys.which("zip") == "", "no zip program")
   d <- file.path(tempfile("slicer"))
-  for (sub in c("xl/_rels", "xl/worksheets/_rels", "xl/drawings/_rels", "xl/slicers", "xl/slicerCaches", "xl/pivotCache")) {
+  for (sub in c("xl/_rels", "xl/worksheets/_rels", "xl/drawings/_rels", "xl/slicers", "xl/slicerCaches",
+                "xl/pivotCache")) {
     dir.create(file.path(d, sub), recursive = TRUE)
   }
   w <- function(path, txt) writeLines(txt, file.path(d, path))
@@ -259,7 +266,8 @@ test_that("a pivot slicer is drawn with its selection", {
     sprintf("<Relationship Id=\"%s\" Type=\"http://x/%s\" Target=\"%s\"/>", id, type, target)
   }
   rels <- function(...) {
-    paste0("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">", ..., "</Relationships>")
+    paste0("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">", ...,
+           "</Relationships>")
   }
   w("xl/workbook.xml", paste0(
     "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" ",
@@ -305,12 +313,14 @@ test_that("a pivot slicer is drawn with its selection", {
 test_that("equations in drawing text are read and plotted", {
   xml <- paste0(
     "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"y\" xmlns:mc=\"z\" xmlns:a14=\"w\" xmlns:m=\"v\">",
-    "<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
+    "<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff>",
+    "<xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>",
     "<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>",
     "<xdr:sp><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2000000\" cy=\"1000000\"/></a:xfrm>",
     "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/>",
     "<a:p><mc:AlternateContent><mc:Choice Requires=\"a14\"><a14:m><m:oMathPara><m:oMath>",
-    "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:den></m:f>",
+    "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:sSup><m:e><m:r><m:t>x</m:t></m:r>",
+    "</m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:den></m:f>",
     "</m:oMath></m:oMathPara></a14:m></mc:Choice><mc:Fallback/></mc:AlternateContent></a:p>",
     "</xdr:txBody></xdr:sp></xdr:twoCellAnchor></xdr:wsDr>"
   )

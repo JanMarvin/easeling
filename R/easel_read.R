@@ -14,8 +14,9 @@
 #' `can`, `heart`, `cloud`, `wave` and more; shadings and 3-D lighting are not
 #' reproduced and presets not in the list are drawn as their bounding box),
 #' shapes without a transform (sized from their anchor), theme and style
-#' colors, `custGeom` paths made of `moveTo`, `lnTo`,
-#' `cubicBezTo`, `quadBezTo` and `close`, solid, linear and radial gradient
+#' colors, `custGeom` paths made of `moveTo`, `lnTo`, `cubicBezTo`,
+#' `quadBezTo` and `close` with coordinates given as numbers or as shape
+#' guides (`gdLst` formulas), solid, linear and radial gradient
 #' fills (R >= 4.1 for gradients, older versions use the first stop color),
 #' line properties, shape rotation and flips, nested groups, and text.
 #' Embedded PNG and JPEG pictures are drawn when the png or jpeg package is
@@ -65,7 +66,7 @@
 #'   with the drawing `width` and `height` in points and a list of `shapes`.
 #'   With `all = TRUE` it returns a named list of such objects of class
 #'   `easel_drawings`.
-#'   `plot()` returns `x` invisibly.
+#'   `plot()` and `print()` return `x` invisibly.
 #' @examples
 #' f <- easel_dev(width = 4, height = 3)
 #' plot(1:10, main = "round trip")
@@ -78,8 +79,8 @@
 #' ds <- easel_read(f, all = TRUE)
 #' ds
 #' plot(ds)
-#' @importFrom graphics par plot.new plot.window polygon polypath lines rasterImage text strwidth
-#' @importFrom graphics title
+#' @importFrom graphics par plot.new plot.window polygon polypath lines
+#' @importFrom graphics rasterImage text strwidth title
 #' @importFrom utils unzip
 #' @export
 easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments"), all = FALSE) {
@@ -207,7 +208,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
 
     if ("xl/theme/theme1.xml" %in% entries) {
       th <- ooxml_parse(rd("xl/theme/theme1.xml"))
-      scheme <- ooxml_kids(th, which(th$name == "clrScheme")[1L], c("dk1", "lt1", "dk2", "lt2", paste0("accent", 1:6), "hlink", "folHlink"))
+      scheme <- ooxml_kids(th, which(th$name == "clrScheme")[1L],
+                           c("dk1", "lt1", "dk2", "lt2", paste0("accent", 1:6), "hlink", "folHlink"))
       for (k in scheme) {
         c1 <- ooxml_kids(th, k, c("srgbClr", "sysClr"))[1L]
         if (is.na(c1)) next
@@ -293,7 +295,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
         for (k in which(cd$name == "comment")) {
           who <- authors[as.numeric(ooxml_attr(cd, k, "authorId")) + 1]
           if (!is.na(who) && startsWith(who, "tc=")) next
-          paras <- list(list(algn = "l", text = character(), size = numeric(), font = integer(), col = character(), rise = numeric()))
+          paras <- list(list(algn = "l", text = character(), size = numeric(), font = integer(),
+                             col = character(), rise = numeric()))
           tx <- ooxml_kids(cd, k, "text")[1L]
           runs <- ooxml_kids(cd, tx, c("r", "t"))
           for (r in runs) {
@@ -313,7 +316,10 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
             for (q in seq_along(pieces)) {
               if (q > 1L) paras[[length(paras) + 1L]] <- paras[[1L]]
               cur <- length(paras)
-              if (q > 1L) paras[[cur]] <- list(algn = "l", text = character(), size = numeric(), font = integer(), col = character(), rise = numeric())
+              if (q > 1L) {
+                paras[[cur]] <- list(algn = "l", text = character(), size = numeric(), font = integer(),
+                                     col = character(), rise = numeric())
+              }
               paras[[cur]]$text <- c(paras[[cur]]$text, pieces[q])
               paras[[cur]]$size <- c(paras[[cur]]$size, sz)
               paras[[cur]]$font <- c(paras[[cur]]$font, if (bold) 2L else 1L)
@@ -413,7 +419,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
             first <- readBin(rec[1:4], "integer", size = 4L)
             last <- readBin(rec[5:8], "integer", size = 4L)
             dx <- readBin(rec[9:12], "integer", size = 4L)
-            cols_xml <- c(cols_xml, paste0("<col min=\"", first + 1L, "\" max=\"", last + 1L, "\" width=\"", dx / 256, "\"/>"))
+            cols_xml <- c(cols_xml, paste0("<col min=\"", first + 1L, "\" max=\"", last + 1L,
+                                           "\" width=\"", dx / 256, "\"/>"))
           } else if (id == 0L) {
             rw <- readBin(rec[1:4], "integer", size = 4L)
             if (rw > max_row) break
@@ -470,7 +477,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
       labels <- NULL
       for (pt in entries[grepl("^xl/pivotCache/pivotCacheDefinition[0-9]+\\.xml$", entries)]) {
         pd <- ooxml_parse(rd(pt))
-        ext <- which(pd$name == "pivotCacheDefinition" & !is.na(vapply(seq_along(pd$name), function(j) ooxml_attr(pd, j, "pivotCacheId"), "")))
+        ext <- which(pd$name == "pivotCacheDefinition" &
+                       !is.na(vapply(seq_along(pd$name), function(j) ooxml_attr(pd, j, "pivotCacheId"), "")))
         if (!any(vapply(ext, function(j) identical(ooxml_attr(pd, j, "pivotCacheId"), pcid), NA))) next
         for (f in which(pd$name == "cacheField")) {
           if (!identical(ooxml_attr(pd, f, "name"), src)) next
@@ -647,11 +655,13 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
       }
 
       accent <- if ("accent1" %in% names(theme)) paste0("#", theme[["accent1"]]) else "#4472C4"
-      light <- paste0("#", paste(sprintf("%02X", round(255 - (255 - grDevices::col2rgb(accent)[, 1L]) * 0.2)), collapse = ""))
+      light <- paste0("#", paste(sprintf("%02X", round(255 - (255 - grDevices::col2rgb(accent)[, 1L]) * 0.2)),
+                                 collapse = ""))
       pad <- 3 * 12700
       pshape <- function(x0_, y0_, x1_, y1_, fill_, col_) {
         list(
-          type = "path", fill = fill_, col = col_, lwd = 0.75, lty = "solid", lend = "round", ljoin = "round", lmitre = 10,
+          type = "path", fill = fill_, col = col_, lwd = 0.75, lty = "solid",
+          lend = "round", ljoin = "round", lmitre = 10,
           rings = list(list(x = c(x0_, x1_, x1_, x0_), y = c(y0_, y0_, y1_, y1_), closed = TRUE))
         )
       }
@@ -663,7 +673,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
         )
       }
       acc$shapes[[length(acc$shapes) + 1L]] <- pshape(gx0, gy0, gx0 + gw, gy0 + gh, "#FFFFFF", "#BFBFBF")
-      acc$shapes[[length(acc$shapes) + 1L]] <- tshape(gx0 + pad, gy0 + pad, gw - 2 * pad, info$rowh, info$caption, TRUE, "#000000", "l")
+      acc$shapes[[length(acc$shapes) + 1L]] <- tshape(gx0 + pad, gy0 + pad, gw - 2 * pad, info$rowh,
+                                                      info$caption, TRUE, "#000000", "l")
       iw <- (gw - 2 * pad - (info$ncol - 1) * pad) / info$ncol
       for (k in seq_along(info$items)) {
         cx_ <- gx0 + pad + ((k - 1) %% info$ncol) * (iw + pad)
@@ -716,7 +727,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
       img <- media_of(ooxml_attr(dom, blip, "embed"))
       if (is.null(img)) {
         acc$shapes[[length(acc$shapes) + 1L]] <- list(
-          type = "path", fill = "#F2F2F2", col = "#BFBFBF", lwd = 0.75, lty = "solid", lend = "round", ljoin = "round", lmitre = 10,
+          type = "path", fill = "#F2F2F2", col = "#BFBFBF", lwd = 0.75, lty = "solid",
+          lend = "round", ljoin = "round", lmitre = 10,
           rings = list(list(x = c(x0, x0 + w, x0 + w, x0), y = c(y0, y0, y0 + h, y0 + h), closed = TRUE))
         )
         return(invisible(NULL))
@@ -785,6 +797,7 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
         if (is.na(gname) || anyNA(tok)) next
         v <- c(ifelse(tok[-1L] %in% names(guide), guide[tok[-1L]], suppressWarnings(as.numeric(tok[-1L]))), NA, NA, NA)
         deg <- v[2L] / 60000 * pi / 180
+        # covr cannot place switch arms named "*/" and the like
         op <- c("*/" = "muldiv", "+-" = "addsub", "+/" = "adddiv", "?:" = "ifelse")[tok[1L]]
         if (is.na(op)) op <- tok[1L]
         guide[[gname]] <- switch(op,
@@ -919,7 +932,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
     lmitre <- 10
     ln <- ooxml_kids(dom, sppr, "ln")[1L]
     ln_idx <- as.numeric(ooxml_attr(dom, ln_ref, "idx"))
-    if (!is.na(ln_idx) && ln_idx > 0 && (is.na(ln) || length(ooxml_kids(dom, ln, c("noFill", "solidFill", "gradFill"))) == 0L)) {
+    if (!is.na(ln_idx) && ln_idx > 0 &&
+          (is.na(ln) || length(ooxml_kids(dom, ln, c("noFill", "solidFill", "gradFill"))) == 0L)) {
       col <- ooxml_color(dom, ln_ref, theme)
       lwd <- c(9525, 25400, 38100)[min(ln_idx, 3)] / 12700 / 0.75
     }
@@ -1028,7 +1042,8 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
         text = label, size = size, font = face, col = rcol, rise = rise
       )
     }
-    if (length(paras) > 0L && (any(nzchar(unlist(lapply(paras, `[[`, "text")))) || any(vapply(paras, function(p) !is.null(p$expr), NA)))) {
+    if (length(paras) > 0L && (any(nzchar(unlist(lapply(paras, `[[`, "text")))) ||
+                                 any(vapply(paras, function(p) !is.null(p$expr), NA)))) {
       acc$shapes[[length(acc$shapes) + 1L]] <- list(
         type = "text", box = c(x0, y0, w, h), rot = rot,
         trect = c((tr[1L] + tr[3L]) / 2 - w / 2, (tr[2L] + tr[4L]) / 2 - h / 2, tr[3L] - tr[1L], tr[4L] - tr[2L]),
@@ -1041,15 +1056,37 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
   }
 
   top <- ooxml_kids(dom, anchor, "grpSp")[1L]
-  for (k in ooxml_kids(dom, anchor, c("grpSp", "sp", "cxnSp", "pic", "graphicFrame"))) walk(k, 1, 1, 0, 0)
-  ac <- ooxml_kids(dom, anchor, "AlternateContent")[1L]
-  ch <- ooxml_kids(dom, ac, "Choice")[1L]
-  for (k in ooxml_kids(dom, ch, c("grpSp", "sp", "cxnSp", "pic", "graphicFrame"))) walk(k, 1, 1, 0, 0)
-  if (length(acc$shapes) == 0L) {
-    fb <- ooxml_kids(dom, ac, "Fallback")[1L]
-    for (k in ooxml_kids(dom, fb, c("grpSp", "sp", "cxnSp", "pic"))) walk(k, 1, 1, 0, 0)
-  }
+  # numbers that do not parse become NA; such shapes are dropped below and
+  # reported once instead of once per number
+  unreadable <- FALSE
+  withCallingHandlers({
+    for (k in ooxml_kids(dom, anchor, c("grpSp", "sp", "cxnSp", "pic", "graphicFrame"))) walk(k, 1, 1, 0, 0)
+    ac <- ooxml_kids(dom, anchor, "AlternateContent")[1L]
+    ch <- ooxml_kids(dom, ac, "Choice")[1L]
+    for (k in ooxml_kids(dom, ch, c("grpSp", "sp", "cxnSp", "pic", "graphicFrame"))) walk(k, 1, 1, 0, 0)
+    if (length(acc$shapes) == 0L) {
+      fb <- ooxml_kids(dom, ac, "Fallback")[1L]
+      for (k in ooxml_kids(dom, fb, c("grpSp", "sp", "cxnSp", "pic"))) walk(k, 1, 1, 0, 0)
+    }
+  }, warning = function(w) {
+    if (identical(conditionMessage(w), gettext("NAs introduced by coercion", domain = "R"))) {
+      unreadable <<- TRUE
+      invokeRestart("muffleWarning")
+    }
+  })
   shapes <- acc$shapes
+  finite <- vapply(shapes, function(s) {
+    if (s$type == "path") {
+      all(is.finite(unlist(lapply(s$rings, function(r) c(r$x, r$y)))))
+    } else {
+      all(is.finite(s$box))
+    }
+  }, NA)
+  if (unreadable || !all(finite)) {
+    warning("the drawing has values that could not be read; shapes without valid coordinates are skipped",
+            call. = FALSE)
+  }
+  shapes <- shapes[finite]
   if (length(shapes) == 0L) {
     stop(
       "the drawing has no shapes that can be read ",
@@ -1071,10 +1108,18 @@ easel_read <- function(file, sheet = 1L, n = 1L, what = c("drawing", "comments")
   # a group without a transform is framed by its contents
   if (anyNA(frame)) {
     xs <- unlist(lapply(shapes, function(s) {
-      if (s$type == "path") unlist(lapply(s$rings, `[[`, "x")) else c(s$box[1L], s$box[1L] + s$box[3L])
+      if (s$type == "path") {
+        unlist(lapply(s$rings, `[[`, "x"))
+      } else {
+        c(s$box[1L], s$box[1L] + s$box[3L])
+      }
     }))
     ys <- unlist(lapply(shapes, function(s) {
-      if (s$type == "path") unlist(lapply(s$rings, `[[`, "y")) else c(s$box[2L], s$box[2L] + s$box[4L])
+      if (s$type == "path") {
+        unlist(lapply(s$rings, `[[`, "y"))
+      } else {
+        c(s$box[2L], s$box[2L] + s$box[4L])
+      }
     }))
     frame <- c(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
   }
@@ -1180,9 +1225,10 @@ ooxml_color <- function(dom, i, theme = character()) {
     key <- switch(key, tx1 = "dk1", bg1 = "lt1", tx2 = "dk2", bg2 = "lt2", key)
     val <- if (key %in% names(theme)) theme[[key]] else switch(key, dk1 = "000000", lt1 = "FFFFFF", NA_character_)
   }
-  if (is.na(val)) return(NA_character_)
+  if (is.na(val) || nchar(val) != 6L) return(NA_character_)
 
   rgb <- strtoi(substring(val, c(1L, 3L, 5L), c(2L, 4L, 6L)), 16L) / 255
+  if (anyNA(rgb)) return(NA_character_)
   mods <- dom$kids[[as.character(clr)]]
   lum_mod <- 1
   lum_off <- 0
@@ -1204,11 +1250,13 @@ ooxml_color <- function(dom, i, theme = character()) {
     l <- (mx + mn) / 2
     d <- mx - mn
     s <- if (d == 0) 0 else d / (1 - abs(2 * l - 1))
-    h <- if (d == 0) 0 else if (mx == rgb[1L]) ((rgb[2L] - rgb[3L]) / d) %% 6 else if (mx == rgb[2L]) (rgb[3L] - rgb[1L]) / d + 2 else (rgb[1L] - rgb[2L]) / d + 4
+    h <- if (d == 0) 0 else if (mx == rgb[1L]) ((rgb[2L] - rgb[3L]) / d) %% 6 else
+      if (mx == rgb[2L]) (rgb[3L] - rgb[1L]) / d + 2 else (rgb[1L] - rgb[2L]) / d + 4
     l <- min(max(l * lum_mod + lum_off, 0), 1)
     cc <- (1 - abs(2 * l - 1)) * s
     xx <- cc * (1 - abs(h %% 2 - 1))
-    base <- switch(floor(h) + 1, c(cc, xx, 0), c(xx, cc, 0), c(0, cc, xx), c(0, xx, cc), c(xx, 0, cc), c(cc, 0, xx), c(0, 0, 0))
+    base <- switch(floor(h) + 1, c(cc, xx, 0), c(xx, cc, 0), c(0, cc, xx), c(0, xx, cc),
+                   c(xx, 0, cc), c(cc, 0, xx), c(0, 0, 0))
     rgb <- base + (l - cc / 2)
   }
   out <- paste0("#", paste(sprintf("%02X", as.integer(round(pmin(pmax(rgb, 0), 1) * 255))), collapse = ""))
@@ -1400,7 +1448,8 @@ plot.easel_drawing <- function(x, family = "", text_voff = 0.35, pad = 0, ...) {
         while (k <= length(tok)) {
           t <- tok[[k]]
           nm <- nchar(sub(" +$", "", t$text))
-          wd <- strwidth(sub(" +$", "", t$text), units = "user", cex = t$size * scale / ps, font = t$font, family = family)
+          wd <- strwidth(sub(" +$", "", t$text), units = "user", cex = t$size * scale / ps,
+                         font = t$font, family = family)
           if (isTRUE(sh$wrap) && wd > avail && nm > 1L) {
             nfit <- max(1L, floor(nm * avail / wd))
             head_tok <- t
@@ -1502,8 +1551,8 @@ print.easel_drawings <- function(x, ...) {
 }
 
 #' @rdname easel_read
-#' @param ncol Number of panels per row when plotting all drawings. The default
-#'   is 3 or fewer.
+#' @param ncol Number of panels per row when plotting all drawings. The
+#'   default is 3 or fewer.
 #' @export
 plot.easel_drawings <- function(x, ncol = NULL, ...) {
   if (is.null(ncol)) ncol <- min(length(x), 3L)

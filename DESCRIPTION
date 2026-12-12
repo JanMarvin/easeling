@@ -10,7 +10,7 @@ Description: A base R graphics device that writes plots directly as
     <https://ecma-international.org/publications-and-standards/standards/ecma-376/>),
     for adding editable graphics to spreadsheets with
     'openxlsx2' (via its wb_add_drawing() function). Has no dependency on
-    'cairo', 'FreeType', 'fontconfig', or 'xml2'; real font metrics are
+    'Cairo', 'FreeType', 'fontconfig', or 'xml2'; real font metrics are
     used when the 'systemfonts' package is available.
 URL: https://github.com/JanMarvin/easeling
 BugReports: https://github.com/JanMarvin/easeling/issues
