@@ -81,7 +81,7 @@ if (interactive()) wb$open()
 ## Notes
 
 - Text metrics come from `systemfonts` when it is installed, otherwise
-  from a built-in table. Legend spacing and centred labels can be a
+  from a built-in table. Legend spacing and centered labels can be a
   little off with the built-in table; `metrics =` in `?easel_dev` takes
   your own numbers instead.
 - The machine writing a drawing need not have the font it will be opened

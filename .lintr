@@ -1,5 +1,5 @@
 linters: linters_with_defaults(
-  line_length_linter = NULL,               # many long lines
+  line_length_linter = line_length_linter(120),
   commented_code_linter = NULL,            # some wb_save() etc
   indentation_linter = NULL                # do not care
   )

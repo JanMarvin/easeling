@@ -63,15 +63,15 @@ frame exactly.}
 \item{...}{Ignored by the plot method of a single drawing; the plot method
 of several drawings passes them on to it.}
 
-\item{ncol}{Number of panels per row when plotting all drawings. The default
-is 3 or fewer.}
+\item{ncol}{Number of panels per row when plotting all drawings. The
+default is 3 or fewer.}
 }
 \value{
 \code{easel_read()} returns an object of class \code{easel_drawing}, a list
 with the drawing \code{width} and \code{height} in points and a list of \code{shapes}.
 With \code{all = TRUE} it returns a named list of such objects of class
 \code{easel_drawings}.
-\code{plot()} returns \code{x} invisibly.
+\code{plot()} and \code{print()} return \code{x} invisibly.
 }
 \description{
 Parses a DrawingML drawing into a list of shapes that can be redrawn with
@@ -89,8 +89,9 @@ stars, block arrows, flowchart symbols, callouts, \code{donut}, \code{frame}, \c
 \code{can}, \code{heart}, \code{cloud}, \code{wave} and more; shadings and 3-D lighting are not
 reproduced and presets not in the list are drawn as their bounding box),
 shapes without a transform (sized from their anchor), theme and style
-colors, \code{custGeom} paths made of \code{moveTo}, \code{lnTo},
-\code{cubicBezTo}, \code{quadBezTo} and \code{close}, solid, linear and radial gradient
+colors, \code{custGeom} paths made of \code{moveTo}, \code{lnTo}, \code{cubicBezTo},
+\code{quadBezTo} and \code{close} with coordinates given as numbers or as shape
+guides (\code{gdLst} formulas), solid, linear and radial gradient
 fills (R >= 4.1 for gradients, older versions use the first stop color),
 line properties, shape rotation and flips, nested groups, and text.
 Embedded PNG and JPEG pictures are drawn when the png or jpeg package is

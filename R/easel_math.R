@@ -32,7 +32,8 @@ ooxml_math <- function(dom, i) {
     kids <- dom$kids[[as.character(node)]]
     kids <- kids[!grepl("Pr$", dom$name[kids]) & dom$name[kids] != "t"]
     parts <- vapply(kids, ex, "")
-    if (length(parts) == 0L) q("") else if (length(parts) == 1L) parts else paste0("paste(", paste(parts, collapse = ", "), ")")
+    if (length(parts) == 0L) q("") else if (length(parts) == 1L) parts else
+      paste0("paste(", paste(parts, collapse = ", "), ")")
   }
   ch <- function(node, nm) {
     k <- ooxml_kids(dom, node, nm)[1L]
@@ -71,13 +72,16 @@ ooxml_math <- function(dom, i) {
         if (is.na(end)) end <- ")"
         if (is.na(sep)) sep <- "|"
         inner <- vapply(ooxml_kids(dom, node, "e"), seq_expr, "")
-        inner <- if (length(inner) == 1L) inner else paste0("paste(", paste(inner, collapse = paste0(", ", q(paste0(sep, " ")), ", ")), ")")
-        paste0("bgroup(", if (nzchar(beg)) q(beg) else q("."), ", ", inner, ", ", if (nzchar(end)) q(end) else q("."), ")")
+        inner <- if (length(inner) == 1L) inner else
+          paste0("paste(", paste(inner, collapse = paste0(", ", q(paste0(sep, " ")), ", ")), ")")
+        paste0("bgroup(", if (nzchar(beg)) q(beg) else q("."), ", ", inner, ", ",
+               if (nzchar(end)) q(end) else q("."), ")")
       },
       func = paste0("paste(", ch(node, "fName"), ", ", q(" "), ", ", ch(node, "e"), ")"),
       acc = {
         chr <- attr_of(node, "accPr", "chr", "val")
-        fn <- if (isTRUE(cp1(chr) == 0x0304)) "bar" else if (isTRUE(cp1(chr) == 0x0307)) "dot" else if (isTRUE(cp1(chr) == 0x0303)) "tilde" else "hat"
+        fn <- if (isTRUE(cp1(chr) == 0x0304)) "bar" else if (isTRUE(cp1(chr) == 0x0307)) "dot" else
+          if (isTRUE(cp1(chr) == 0x0303)) "tilde" else "hat"
         paste0(fn, "(", ch(node, "e"), ")")
       },
       bar = paste0("bar(", ch(node, "e"), ")"),

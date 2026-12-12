@@ -1381,14 +1381,58 @@ test_that("a failing glyph lookup drops the glyphs without crashing", {
   skip_if_not_installed("systemfonts", "1.1.0")
   gi <- make_glyphs("H")
   testthat::local_mocked_bindings(
-    glyph_chars = function(file, index, ids) stop("lookup broke"),
+    glyph_chars = function(...) stop("lookup broke"),
     .package = "easeling"
   )
   f <- easel_dev(width = 3, height = 2, metrics = FALSE)
   plot.new()
-  grid::grid.glyph(gi)
+  expect_warning(grid::grid.glyph(gi), "could not be looked up")
   dev.off()
   expect_equal(count_matches(f, "<a:t>"), 0)
+})
+
+test_that("glyphs of a font that cannot be opened warn and are dropped", {
+  skip_if_not(getRversion() >= "4.3.0")
+  skip_if_not_installed("systemfonts", "1.1.0")
+  fp <- systemfonts::match_fonts("DejaVu Sans")
+  broken <- tempfile(fileext = ".ttf")
+  on.exit(unlink(broken))
+  writeBin(readBin(fp$path, "raw", 2000L), broken)
+  fonts <- grDevices::glyphFontList(grDevices::glyphFont(broken, 0L, "", 0, ""))
+  gi <- grDevices::glyphInfo(id = 36L, x = 10, y = 40, font = 1L, size = 24,
+                             fontList = fonts, width = 100, height = 30)
+  f <- easel_dev(width = 3, height = 2, metrics = FALSE)
+  plot.new()
+  expect_warning(grid::grid.glyph(gi), "neither a character mapping")
+  dev.off()
+  expect_equal(count_matches(f, "<a:t>"), 0)
+})
+
+test_that("malformed glyph lookups do not reach the drawing", {
+  skip_if_not(getRversion() >= "4.3.0")
+  skip_if_not_installed("systemfonts", "1.1.0")
+  gi <- make_glyphs(c("H", "i"))
+  tri <- function(g = 2L) list(rep(g, 3L), rep(1L, 3L), c(0, 8, 8), c(0, 0, 8))
+  cases <- list(
+    list(font = list(1, "a", 3), outline = tri(), shapes = 1L),
+    list(font = list(NA_character_, NA_real_, NA), outline = tri(), shapes = 1L),
+    list(outline = list(rep(2L, 3L), rep(1L, 3L), c(0, NaN, 8), c(0, 0, 8)), shapes = 0L),
+    list(outline = list(rep(2, 3L), rep(1L, 3L), c(0, 8, 8), c(0, 0, 8)), shapes = 0L),
+    list(outline = list(rep(2L, 3L), rep(1L, 2L), c(0, 8, 8), c(0, 0, 8)), shapes = 0L),
+    list(outline = list(c(9L, -1L, 2L, 2L, 2L), rep(1L, 5L), c(1, 1, 0, 8, 8), c(1, 1, 0, 0, 8)),
+         shapes = 1L),
+    list(outline = "bad", shapes = 0L)
+  )
+  for (case in cases) {
+    out <- structure(c("H", ""), font = case$font, outline = case$outline)
+    testthat::local_mocked_bindings(glyph_chars = function(...) out, .package = "easeling")
+    f <- easel_dev(width = 3, height = 2, metrics = FALSE)
+    plot.new()
+    suppressWarnings(grid::grid.glyph(gi))
+    dev.off()
+    expect_match(read_xml_text(f), "<a:t>H</a:t>", fixed = TRUE)
+    expect_equal(count_matches(f, "<a:custGeom>"), case$shapes)
+  }
 })
 
 # text run coalescing --------------------------------------------------------
@@ -1890,4 +1934,160 @@ test_that("a missing symbolfamily keeps symbols in fontname", {
   x <- easel_xml(plot(1, main = quote(alpha)), symbolfamily = NA_character_)
   expect_false(grepl("typeface=\"NA\"", x, fixed = TRUE))
   expect_match(x, "typeface=\"Calibri\"", fixed = TRUE)
+})
+
+test_that("glyphs take family, weight and style from the font file when left open", {
+  skip_if_not(getRversion() >= "4.3.0")
+  skip_if_not_installed("systemfonts", "1.1.0")
+  fp <- systemfonts::match_fonts("DejaVu Sans")
+  fam <- systemfonts::font_info(path = fp$path, index = fp$index)$family
+  fonts <- grDevices::glyphFontList(grDevices::glyphFont(fp$path, fp$index, "", 0, ""))
+  ids <- systemfonts::glyph_info("H", path = fp$path, index = fp$index)$index
+  gi <- grDevices::glyphInfo(id = ids, x = 10, y = 40, font = 1L, size = 24,
+                             fontList = fonts, width = 100, height = 30)
+  f <- easel_dev(width = 3, height = 2, metrics = FALSE)
+  plot.new()
+  grid::grid.glyph(gi)
+  dev.off()
+  txt <- read_xml_text(f)
+  expect_match(txt, paste0('<a:latin typeface="', fam, '"/><a:ea typeface="', fam, '"/>'), fixed = TRUE)
+  expect_false(grepl(' i="1"', txt, fixed = TRUE))
+})
+
+test_that("glyphs outside the common blocks or without a character are kept", {
+  skip_if_not(getRversion() >= "4.3.0")
+  skip_if_not_installed("systemfonts", "1.3.0")
+  fp <- systemfonts::match_fonts("DejaVu Sans")
+  far <- systemfonts::glyph_info("\u05d0", path = fp$path, index = fp$index)$index
+  skip_if(far == 0, "font has no Hebrew")
+  n <- systemfonts::font_info(path = fp$path, index = fp$index)$n_glyphs
+  chars <- easeling:::glyph_chars(fp$path, fp$index, seq_len(n - 1L), 24)
+  nochar <- setdiff(attr(chars, "outline")[[1L]], which(nzchar(chars)))
+  skip_if(length(nochar) == 0L, "font has no glyphs without a character")
+  fonts <- grDevices::glyphFontList(grDevices::glyphFont(fp$path, fp$index, "", 0, ""))
+  gi <- grDevices::glyphInfo(id = c(far, nochar[1L]), x = c(10, 40), y = c(40, 40), font = 1L,
+                             size = 24, fontList = fonts, width = 100, height = 30)
+  f <- easel_dev(width = 3, height = 2, metrics = FALSE)
+  plot.new()
+  expect_no_warning(grid::grid.glyph(gi))
+  dev.off()
+  expect_match(read_xml_text(f), "<a:t>\u05d0</a:t>", fixed = TRUE)
+  expect_equal(count_matches(f, "<a:custGeom>"), 1L)
+  var <- easeling:::glyph_chars(fp$path, fp$index, nochar[1L], 24, c(wght = 700))
+  expect_length(attr(var, "outline"), 4L)
+})
+
+test_that("a variable font's weight axis decides bold", {
+  skip_if_not(getRversion() >= "4.3.0")
+  skip_if_not("variations" %in% names(formals(grDevices::glyphFont)))
+  skip_if_not_installed("systemfonts", "1.1.0")
+  fp <- systemfonts::match_fonts("DejaVu Sans")
+  font <- grDevices::glyphFont(fp$path, fp$index, "", 0, "",
+                               variations = grDevices::glyphFontVariation(wght = 800))
+  ids <- systemfonts::glyph_info("H", path = fp$path, index = fp$index)$index
+  gi <- grDevices::glyphInfo(id = ids, x = 10, y = 40, font = 1L, size = 24,
+                             fontList = grDevices::glyphFontList(font), width = 100, height = 30)
+  f <- easel_dev(width = 3, height = 2, metrics = FALSE)
+  plot.new()
+  grid::grid.glyph(gi)
+  dev.off()
+  expect_match(read_xml_text(f), ' b="1"', fixed = TRUE)
+})
+
+test_that("plain groups are drawn", {
+  skip_if_not(getRversion() >= "4.2.0")
+  f <- easel_dev(width = 3, height = 2)
+  grid::grid.newpage()
+  expect_no_warning(grid::grid.group(grid::rectGrob(width = 0.5, gp = grid::gpar(fill = "red"))))
+  grid::grid.define(grid::rectGrob(width = 0.2, gp = grid::gpar(fill = "blue")), name = "unused")
+  expect_warning(grid::grid.newpage(), "additional pages")
+  dev.off()
+  expect_equal(count_matches(f, '<a:srgbClr val="FF0000"'), 1L)
+  expect_equal(count_matches(f, '<a:srgbClr val="0000FF"'), 0L)
+})
+
+test_that("groups the device cannot draw warn", {
+  skip_if_not(getRversion() >= "4.2.0")
+  f <- easel_dev(width = 3, height = 2)
+  grid::grid.newpage()
+  w <- testthat::capture_warnings(
+    grid::grid.group(grid::rectGrob(gp = grid::gpar(fill = "red")), op = "clear")
+  )
+  expect_match(w, "not supported", all = FALSE)
+  dev.off()
+  f <- easel_dev(width = 3, height = 2)
+  grid::grid.newpage()
+  grid::grid.define(grid::rectGrob(width = 0.2, gp = grid::gpar(fill = "blue")), name = "box")
+  grid::pushViewport(grid::viewport(angle = 30))
+  expect_warning(grid::grid.use("box"), "transformations")
+  dev.off()
+  expect_equal(count_matches(f, '<a:srgbClr val="0000FF"'), 1L)
+})
+
+test_that("shapes with neither fill nor border are not written", {
+  skip_if_not(getRversion() >= "4.1.0")
+  none <- grid::gpar(fill = NA, col = NA)
+  f <- easel_dev(width = 3, height = 2)
+  grid::grid.newpage()
+  grid::grid.rect(gp = none)
+  grid::grid.circle(gp = none)
+  grid::grid.polygon(c(0.1, 0.9, 0.5), c(0.1, 0.1, 0.9), gp = none)
+  grid::grid.path(c(0.1, 0.9, 0.5, 0.2, 0.3, 0.25), c(0.1, 0.1, 0.9, 0.2, 0.2, 0.3),
+                  id = rep(1:2, each = 3), gp = none)
+  grid::pushViewport(grid::viewport(angle = 30))
+  grid::grid.rect(gp = none)
+  dev.off()
+  expect_equal(count_matches(f, "<xdr:sp "), 0L)
+})
+
+test_that("a shape clipped by itself keeps its size", {
+  skip_if_not(getRversion() >= "4.1.0")
+  ext <- function(f) {
+    txt <- read_xml_text(f)
+    m <- regmatches(txt, gregexpr("<a:ext cx=\"[0-9]+\" cy=\"[0-9]+\"/>", txt))[[1L]]
+    tail(m, -1L)
+  }
+  for (shape in c("roundrect", "rect")) {
+    mk <- function() {
+      gp <- grid::gpar(fill = "gray", col = if (shape == "rect") "black" else NA)
+      if (shape == "roundrect") grid::roundrectGrob(0.5, 0.5, 0.4, 0.3, r = grid::unit(4, "pt"), gp = gp)
+      else grid::rectGrob(0.5, 0.5, 0.4, 0.3, gp = gp)
+    }
+    f <- easel_dev(width = 4, height = 3)
+    grid::grid.newpage()
+    grid::pushViewport(grid::viewport(angle = if (shape == "rect") 30 else 0))
+    expect_no_warning(grid::pushViewport(grid::viewport(clip = mk())))
+    grid::grid.draw(mk())
+    dev.off()
+    if (shape == "roundrect") expect_equal(ext(f), '<a:ext cx="1463040" cy="822960"/>')
+  }
+})
+
+test_that("a clip path without area falls back to its bounding box", {
+  skip_if_not(getRversion() >= "4.1.0")
+  f <- easel_dev(width = 4, height = 3)
+  grid::grid.newpage()
+  expect_warning(
+    grid::pushViewport(grid::viewport(clip = grid::polygonGrob(c(0.5, 0.5, 0.5), c(0.2, 0.2, 0.2)))),
+    "bounding box"
+  )
+  dev.off()
+})
+
+test_that("a self-intersecting polygon can outgrow its clip buffers", {
+  skip_if_not(getRversion() >= "4.1.0")
+  set.seed(9)
+  np <- sample(3:200, 1)
+  px <- cumsum(runif(np, -0.3, 0.3)) %% 1
+  py <- cumsum(runif(np, -0.3, 0.3)) %% 1
+  clip <- sample(list(grid::circleGrob(r = 0.3), grid::rectGrob(0.5, 0.5, 0.5, 0.4)), 1)[[1]]
+  ang <- sample(c(0, 30), 1)
+  f <- easel_dev(width = 4, height = 3)
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(angle = ang))
+  grid::pushViewport(grid::viewport(clip = clip))
+  grid::grid.polygon(px, py, gp = grid::gpar(fill = "red"))
+  dev.off()
+  expect_gt(count_matches(f, "<a:lnTo>"), np)
+  expect_wellformed_fragment(f)
 })

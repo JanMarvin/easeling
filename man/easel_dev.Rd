@@ -68,11 +68,11 @@ widths and row heights from.}
 
 \item{text_voff}{Vertical text calibration in em: text boxes are
 center-anchored, and the baseline is placed \code{text_voff} em below the
-box center. The default \code{0.35} was calibrated against Excel's line layout for
-Calibri; LibreOffice's optimum is around 0.24, so text there sits
-~0.1 em low. Increase to shift rendered text up,
-decrease to shift it down, if your spreadsheet application's line
-layout places it visibly off; see
+box center. The default \code{0.35} was calibrated against Excel's line
+layout for Calibri; LibreOffice's optimum is around 0.24, so text there
+sits ~0.1 em low. Increase to shift rendered text up, decrease to shift
+it down, if your spreadsheet application's line layout places it
+visibly off; see
 \code{system.file("examples", "calibrate_text.R", package = "easeling")}.}
 
 \item{metrics}{Font metrics used for text layout (string widths,
@@ -102,6 +102,16 @@ The output file path, invisibly.
 Draws directly to a standalone DrawingML XML file containing \code{xdr:sp}
 shapes, suitable for \code{openxlsx2::wb_add_drawing(xml = file)}. No
 dependency on Cairo, FreeType, fontconfig, or xml2.
+}
+\details{
+Text drawn glyph by glyph (R >= 4.3, as marquee does) needs the
+systemfonts package. Each glyph becomes its own text run in the font
+the glyph came from; glyphs without a character of their own, such as
+stretched brackets in equations or joined and vertical forms, are drawn
+as filled outlines (systemfonts >= 1.3.0, otherwise they are dropped with
+a warning). Font variations other than weight have no
+DrawingML equivalent. Groups are drawn where they are used; compositing
+operators and group transformations are not supported.
 }
 \examples{
 f <- easel_dev(width = 6, height = 4, fontname = "Georgia")

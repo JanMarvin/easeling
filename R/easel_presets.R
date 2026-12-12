@@ -535,7 +535,8 @@ ooxml_preset <- function(prst, w, h, adj) {
         x0 <- if (side == "l") 0 else w
         q <- seq(0, 1, length.out = 8L)
         cur <- function(xa, ya, xc, yc, xb, yb) {
-          list(x = (1 - q)^2 * xa + 2 * (1 - q) * q * xc + q^2 * xb, y = (1 - q)^2 * ya + 2 * (1 - q) * q * yc + q^2 * yb)
+          list(x = (1 - q)^2 * xa + 2 * (1 - q) * q * xc + q^2 * xb,
+               y = (1 - q)^2 * ya + 2 * (1 - q) * q * yc + q^2 * yb)
         }
         c1 <- cur(x0 + s * 2 * r, 0, x0 + s * r, 0, x0 + s * r, r)
         c2 <- cur(x0 + s * r, h / 2 - r, x0 + s * r, h / 2, x0, h / 2)
@@ -574,8 +575,10 @@ ooxml_textrect <- function(prst, w, h, adj) {
   frac <- function(l, t, r, b) c(l * w, t * h, r * w, b * h)
   ell <- 0.14645
   switch(prst,
-    ellipse = , smileyFace = , teardrop = , decagon = , donut = , noSmoking = , blockArc = frac(ell, ell, 1 - ell, 1 - ell),
-    roundRect = , wedgeRoundRectCallout = inset(ss * a(if (prst == "roundRect") "adj" else "adj3", 16667) / 100000 * 0.29289),
+    ellipse = , smileyFace = , teardrop = , decagon = , donut = , noSmoking = ,
+    blockArc = frac(ell, ell, 1 - ell, 1 - ell),
+    roundRect = ,
+    wedgeRoundRectCallout = inset(ss * a(if (prst == "roundRect") "adj" else "adj3", 16667) / 100000 * 0.29289),
     plaque = inset(ss * a("adj", 16667) / 100000 * 0.29289),
     diamond = , flowChartDecision = frac(0.25, 0.25, 0.75, 0.75),
     triangle = {
