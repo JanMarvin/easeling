@@ -144,8 +144,8 @@ of several drawings passes them on to it.</p></dd>
 
 
 <dt id="arg-ncol">ncol<a class="anchor" aria-label="anchor" href="#arg-ncol"></a></dt>
-<dd><p>Number of panels per row when plotting all drawings. The default
-is 3 or fewer.</p></dd>
+<dd><p>Number of panels per row when plotting all drawings. The
+default is 3 or fewer.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -154,7 +154,7 @@ is 3 or fewer.</p></dd>
 with the drawing <code>width</code> and <code>height</code> in points and a list of <code>shapes</code>.
 With <code>all = TRUE</code> it returns a named list of such objects of class
 <code>easel_drawings</code>.
-<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> returns <code>x</code> invisibly.</p>
+<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> return <code>x</code> invisibly.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -163,8 +163,9 @@ stars, block arrows, flowchart symbols, callouts, <code>donut</code>, <code>fram
 <code>can</code>, <code>heart</code>, <code>cloud</code>, <code>wave</code> and more; shadings and 3-D lighting are not
 reproduced and presets not in the list are drawn as their bounding box),
 shapes without a transform (sized from their anchor), theme and style
-colors, <code>custGeom</code> paths made of <code>moveTo</code>, <code>lnTo</code>,
-<code>cubicBezTo</code>, <code>quadBezTo</code> and <code>close</code>, solid, linear and radial gradient
+colors, <code>custGeom</code> paths made of <code>moveTo</code>, <code>lnTo</code>, <code>cubicBezTo</code>,
+<code>quadBezTo</code> and <code>close</code> with coordinates given as numbers or as shape
+guides (<code>gdLst</code> formulas), solid, linear and radial gradient
 fills (R &gt;= 4.1 for gradients, older versions use the first stop color),
 line properties, shape rotation and flips, nested groups, and text.
 Embedded PNG and JPEG pictures are drawn when the png or jpeg package is
@@ -185,7 +186,7 @@ strike-through are ignored.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">f</span> <span class="op">&lt;-</span> <span class="fu"><a href="easel_dev.html">easel_dev</a></span><span class="op">(</span>width <span class="op">=</span> <span class="fl">4</span>, height <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">10</span>, main <span class="op">=</span> <span class="st">"round trip"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/grDevices/dev.html" class="external-link">dev.off</a></span><span class="op">(</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> agg_record_1cdb1959e8a8 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> agg_record_1d222814fa2b </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                       2 </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">easel_read</span><span class="op">(</span><span class="va">f</span><span class="op">)</span></span></span>

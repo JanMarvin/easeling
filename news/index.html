@@ -33,16 +33,35 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.3.1" id="easeling-031">easeling 0.3.1<a class="anchor" aria-label="anchor" href="#easeling-031"></a></h2>
-<ul><li>Words drawn as separate calls on one baseline now end up in a single shape, one run per word. gridtext, and through it ggtext, lays out marked-up titles that way, and every word used to become its own box sized by our estimate of its width.</li>
+<h2 class="pkg-version" data-toc-text="0.5.0" id="easeling-050">easeling 0.5.0<a class="anchor" aria-label="anchor" href="#easeling-050"></a></h2>
+<ul><li>Text drawn glyph by glyph, as marquee does, keeps its fonts and scripts. Family, weight and style are taken from the font file when the glyphs leave them open, glyphs outside the common Latin, Greek and Cyrillic blocks (CJK, Mongolian, math alphanumerics) are found in the font’s full character map, and glyphs without a character of their own, such as stretched brackets in equations or joined and vertical forms, are drawn as filled outlines. On R &gt;= 4.6 the weight axis of a variable font decides whether text is bold.</li>
+<li>Text runs also name their typeface for East Asian text, so spreadsheet software uses it for Chinese, Japanese and Korean characters too.</li>
+<li>Groups are drawn, so <code>grid.group()</code>, <code>grid.define()</code> with <code>grid.use()</code> and marquee text with code spans or highlights now show up. Compositing operators and group transformations are not supported and warn.</li>
+<li>Shapes clipped by a rounded rectangle keep their shape, and a rotated rectangle with a border clips to itself instead of its bounding box.</li>
+<li>Shapes with neither fill nor border are no longer written.</li>
+<li>
+<code><a href="../reference/easel_size.html">easel_size()</a></code> takes sheet names, and converts stored column widths with the cell padding they already contain (ECMA-376); custom columns came out 5 px too wide.</li>
+<li>
+<code><a href="../reference/easel_read.html">easel_read()</a></code> decodes character references, also in attributes, so a sheet named <code>R&amp;D</code> is found; resolves shape guides in custom geometry; draws dash patterns with more than four dashes, miter limits below 1, padded or fully cropped pictures and groups without a transform; and sizes shapes without a transform from the same column widths as <code><a href="../reference/easel_size.html">easel_size()</a></code>. Shapes with unreadable coordinates are skipped with one warning, and invalid colors are treated as missing.</li>
+<li>Charts in <code><a href="../reference/easel_read.html">easel_read()</a></code> need encharter (&gt;= 0.12).</li>
+<li>Text rotations are kept within one turn, and the device size is limited to what a drawing can hold (2348 inches).</li>
+<li>Font names longer than 200 bytes are refused, and an invalid <code>bg</code> color is reported before a file is written.</li>
+<li>The help pages render code and links.</li>
+<li>Improved hardening.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.4.0" id="easeling-040">easeling 0.4.0<a class="anchor" aria-label="anchor" href="#easeling-040"></a></h2>
+<ul><li>New <code><a href="../reference/easel_read.html">easel_read()</a></code> reads a drawing back into R, and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> redraws it: drawings written by <code><a href="../reference/easel_dev.html">easel_dev()</a></code>, drawings in <code>.xlsx</code>, <code>.xlsm</code>, <code>.xlsb</code> and <code>.xls</code> workbooks and in openxlsx2 <code>wbWorkbook</code> objects, including preset shapes, gradients, pictures, charts, slicers, diagrams, equations, and notes and threaded comments (<code>what = "comments"</code>). <code>all = TRUE</code> reads every drawing at once.</li>
+<li>Text and font names are written as UTF-8 whatever the encoding of the session, and text widths no longer depend on it.</li>
+<li>Words drawn as separate calls on one baseline now end up in a single shape, one run per word. gridtext, and through it ggtext, lays out marked-up titles that way, and every word used to become its own box sized by our estimate of its width.</li>
 <li>Super- and subscripts stay on the line as shifted runs instead of breaking it into separate shapes.</li>
 <li>Glyphs (R &gt;= 4.3) keep the positions the graphics engine gave them and are never merged.</li>
 <li>Nothing is drawn outside the canvas any more. Clip rectangles are intersected with the device, which <code>xpd = NA</code> can otherwise exceed, and raster cells are clipped one by one instead of only as a whole image.</li>
 <li>Rotated text now rotates the shape rather than the text inside it, so selecting a rotated axis label shows handles that follow the glyphs instead of an upright box. The text lands in the same place either way.</li>
-<li>An opaque raster cell no longer bleeds half a cell into a transparent neighbour. The overlap exists so that neighbouring cells paint over each other’s antialiased seams, but nothing is drawn over a transparent cell, so the bleed ate into it.</li>
+<li>An opaque raster cell no longer bleeds half a cell into a transparent neighbor. The overlap exists so that neighboring cells paint over each other’s antialiased seams, but nothing is drawn over a transparent cell, so the bleed ate into it.</li>
 <li>
 <code>width</code> and <code>height</code> take a <code>units</code> argument: <code>"in"</code>, <code>"cm"</code>, <code>"mm"</code> or <code>"px"</code> at 96 per inch.</li>
-<li>New <code>bg</code> argument for a background colour. The default is still transparent, so the sheet shows through.</li>
+<li>New <code>bg</code> argument for a background color. The default is still transparent, so the sheet shows through.</li>
 <li>New <code>symbolfamily</code> argument for the typeface asked for on plotmath symbols, for when the main font does not cover them.</li>
 <li>New <code><a href="../reference/font_match.html">font_match()</a></code> reports which font was really measured. Writing a drawing on a machine that lacks the font it will be opened with is normal, and <code>systemfonts</code> substitutes without saying so.</li>
 </ul></div>
@@ -53,7 +72,7 @@
 <li>
 <code><a href="../reference/easel_size.html">easel_size()</a></code> and <code>easel_dev(dims =, wb =)</code> size the device from real workbook cell geometry.</li>
 <li>Optional real font metrics through ‘systemfonts’ (<code>metrics =</code>), with a built-in table and user-supplied tables as alternatives.</li>
-<li>Text placement calibrated against Excel’s line layout (<code>text_voff</code>), with per-character vertical metrics for correct centring.</li>
+<li>Text placement calibrated against Excel’s line layout (<code>text_voff</code>), with per-character vertical metrics for correct centering.</li>
 <li>Shaped clip paths (R &gt;= 4.1): exact for arbitrary simple regions (Greiner-Hormann polygon intersection); multi-ring and oversized regions fall back to their bounding box with a warning.</li>
 <li>Hard-edged alpha and luminance masks render as clips; soft and inverse masks warn and draw unmasked (not representable in DrawingML).</li>
 <li>Linear and radial gradient fills, including the radial focus position.</li>

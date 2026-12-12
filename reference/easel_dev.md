@@ -128,12 +128,23 @@ easel_dev(
 
 The output file path, invisibly.
 
+## Details
+
+Text drawn glyph by glyph (R \>= 4.3, as marquee does) needs the
+systemfonts package. Each glyph becomes its own text run in the font the
+glyph came from; glyphs without a character of their own, such as
+stretched brackets in equations or joined and vertical forms, are drawn
+as filled outlines (systemfonts \>= 1.3.0, otherwise they are dropped
+with a warning). Font variations other than weight have no DrawingML
+equivalent. Groups are drawn where they are used; compositing operators
+and group transformations are not supported.
+
 ## Examples
 
 ``` r
 f <- easel_dev(width = 6, height = 4, fontname = "Georgia")
 plot(1:10, (1:10)^2, type = "b")
 dev.off()
-#> agg_record_1cdb4d1b861b 
+#> agg_record_1d226ce0c475 
 #>                       2 
 ```

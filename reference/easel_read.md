@@ -105,8 +105,8 @@ plot(x, ncol = NULL, ...)
 the drawing `width` and `height` in points and a list of `shapes`. With
 `all = TRUE` it returns a named list of such objects of class
 `easel_drawings`.
-[`plot()`](https://rdrr.io/r/graphics/plot.default.html) returns `x`
-invisibly.
+[`plot()`](https://rdrr.io/r/graphics/plot.default.html) and
+[`print()`](https://rdrr.io/r/base/print.html) return `x` invisibly.
 
 ## Details
 
@@ -116,7 +116,8 @@ stars, block arrows, flowchart symbols, callouts, `donut`, `frame`,
 lighting are not reproduced and presets not in the list are drawn as
 their bounding box), shapes without a transform (sized from their
 anchor), theme and style colors, `custGeom` paths made of `moveTo`,
-`lnTo`, `cubicBezTo`, `quadBezTo` and `close`, solid, linear and radial
+`lnTo`, `cubicBezTo`, `quadBezTo` and `close` with coordinates given as
+numbers or as shape guides (`gdLst` formulas), solid, linear and radial
 gradient fills (R \>= 4.1 for gradients, older versions use the first
 stop color), line properties, shape rotation and flips, nested groups,
 and text. Embedded PNG and JPEG pictures are drawn when the png or jpeg
@@ -137,7 +138,7 @@ paths, underlines and strike-through are ignored.
 f <- easel_dev(width = 4, height = 3)
 plot(1:10, main = "round trip")
 dev.off()
-#> agg_record_1cdb1959e8a8 
+#> agg_record_1d222814fa2b 
 #>                       2 
 
 d <- easel_read(f)
