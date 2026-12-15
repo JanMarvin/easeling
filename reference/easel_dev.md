@@ -145,6 +145,6 @@ and group transformations are not supported.
 f <- easel_dev(width = 6, height = 4, fontname = "Georgia")
 plot(1:10, (1:10)^2, type = "b")
 dev.off()
-#> agg_record_1d226ce0c475 
+#> agg_record_1b7d604d3f0b 
 #>                       2 
 ```

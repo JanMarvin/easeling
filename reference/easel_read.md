@@ -138,7 +138,7 @@ paths, underlines and strike-through are ignored.
 f <- easel_dev(width = 4, height = 3)
 plot(1:10, main = "round trip")
 dev.off()
-#> agg_record_1d222814fa2b 
+#> agg_record_1b7d1ac03b96 
 #>                       2 
 
 d <- easel_read(f)
