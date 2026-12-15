@@ -21,7 +21,7 @@ jobs:
         config:
           - {os: macos-latest,   r: 'release'}
           - {os: windows-latest, r: 'release'}
-          - {os: windows-latest, r: '4.1'}
+          - {os: windows-latest, r: '4.1', cran: 'https://oldcran.github.io/4.1', extra-repositories: 'https://janmarvin.r-universe.dev'}
           - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'release'}
           - {os: ubuntu-latest,  r: 'oldrel-1'}
@@ -32,7 +32,7 @@ jobs:
       _R_CHECK_FORCE_SUGGESTS_: false
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: r-lib/actions/setup-pandoc@v2
 
@@ -41,28 +41,14 @@ jobs:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: ${{ matrix.config.r != '4.1' }}
-
-      # CRAN keeps the last binaries built for R 4.1
-      - name: Use CRAN archive binaries and r-universe sources
-        if: matrix.config.r == '4.1'
-        shell: Rscript {0}
-        run: |
-          cat('options(repos = c(CRAN = "https://cran-archive.r-project.org", janmarvin = "https://janmarvin.r-universe.dev"))\n',
-              file = file.path(R.home("etc"), "Rprofile.site"), append = TRUE)
+          cran: ${{ matrix.config.cran }}
+          extra-repositories: ${{ matrix.config.extra-repositories }}
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck
           needs: check
           dependencies: ${{ matrix.config.deps || '"all"' }}
-
-      - name: Restore the default repositories for the check
-        if: matrix.config.r == '4.1'
-        shell: Rscript {0}
-        run: |
-          f <- file.path(R.home("etc"), "Rprofile.site")
-          x <- readLines(f)
-          writeLines(x[!grepl("cran-archive.r-project.org", x, fixed = TRUE)], f)
 
       - uses: r-lib/actions/check-r-package@v2
         with:
